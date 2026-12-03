@@ -8,6 +8,12 @@ public readonly record struct LevelUpStep(uint GrowthSeed, ImmutableArray<int> S
     public int MinimumExamPassRate => CertificationExam.GetMinimumPassRate(GrowthSeed);
 }
 
+public sealed record LevelUpTotalRow(int Advances, int MinimumExamPassRate, ImmutableArray<int> StatGains)
+{
+    public string ClassId { get; init; } = "";
+    public uint NextGrowthSeed { get; init; }
+}
+
 public static class LevelUpSimulation
 {
     /// <summary>選択したユニット、兵種、動物、スキル補正から実効成長率を求めます。</summary>
@@ -42,6 +48,64 @@ public static class LevelUpSimulation
         PredictClassesAtAdvances(growthSeed, [("", effectiveGrowthRates)], maxAdvances, cappedStatIndices,
             targetStatCount).Select(result => result.Step);
 
+    /// <summary>資格試験で指定回数だけ成長seedを進めた各時点から、連続レベルアップの上昇量を合計します。</summary>
+    public static IEnumerable<LevelUpTotalRow> CalculateTotalsAtAdvances(uint growthSeed,
+        ImmutableArray<short> effectiveGrowthRates, int levelUpCount, int maxAdvances,
+        ImmutableArray<int> cappedStatIndices, byte targetStatCount) =>
+        CalculateClassTotalsAtAdvances(growthSeed, [("", effectiveGrowthRates)], levelUpCount, maxAdvances,
+            cappedStatIndices, targetStatCount);
+
+    /// <summary>各消費数の同じ成長seedから候補兵種ごとに連続レベルアップし、消費数・候補順で返します。</summary>
+    public static IEnumerable<LevelUpTotalRow> CalculateClassTotalsAtAdvances(uint growthSeed,
+        IReadOnlyList<(string ClassId, ImmutableArray<short> Rates)> classes, int levelUpCount, int maxAdvances,
+        ImmutableArray<int> cappedStatIndices, byte targetStatCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(levelUpCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxAdvances);
+        if (classes.Count == 0)
+            yield break;
+        var statCaps = GetGainCaps(cappedStatIndices);
+        var candidates = new List<(string ClassId, ImmutableArray<short> Rates, int MaxGain)>(classes.Count);
+        foreach (var (classId, rates) in classes)
+        {
+            if (rates.Length != statCaps.Length)
+                throw new ArgumentException("実効成長率を9個指定してください。", nameof(classes));
+            candidates.Add((classId, rates, statCaps.Where((_, i) => rates[i] > 0).Sum()));
+        }
+        // 終了時のseedは兵種や成長結果によらず、試験を1回増やすと同じ乱数列上を1つ進む。
+        uint endSeed = growthSeed;
+        for (int level = 0; level < levelUpCount; level++)
+            endSeed = RandomLevelUp.GetNextGrowthSeed(endSeed);
+        for (int remaining = maxAdvances; remaining >= 0; remaining--)
+        {
+            int passRate = CertificationExam.GetMinimumPassRate(growthSeed, out uint nextExamSeed);
+            foreach (var (classId, rates, maxGain) in candidates)
+            {
+                var gains = CalculateTotalGains(growthSeed, rates, levelUpCount, statCaps, targetStatCount, maxGain);
+                yield return new(maxAdvances - remaining, passRate, gains) { ClassId = classId, NextGrowthSeed = endSeed };
+            }
+            growthSeed = nextExamSeed;
+            endSeed = levelUpCount == 0 ? nextExamSeed : RandomLevelUp.GetNextGrowthSeed(endSeed);
+        }
+    }
+
+    private static ImmutableArray<int> CalculateTotalGains(uint growthSeed, ImmutableArray<short> rates,
+        int levelUpCount, int[] statCaps, byte targetStatCount, int remainingGain)
+    {
+        var totals = new int[statCaps.Length];
+        for (int level = 0; level < levelUpCount && remainingGain > 0; level++)
+        {
+            var step = RandomLevelUp.Calculate(growthSeed, rates.AsSpan(), totals, statCaps, targetStatCount);
+            growthSeed = step.NextGrowthSeed;
+            for (int i = 0; i < totals.Length; i++)
+            {
+                totals[i] += step.StatGains[i];
+                remainingGain -= step.StatGains[i];
+            }
+        }
+        return [.. totals];
+    }
+
     /// <summary>各消費数の同じ成長seedから候補兵種をそれぞれ予測し、消費数・候補順で返します。</summary>
     public static IEnumerable<(int Advances, string ClassId, LevelUpStep Step)> PredictClassesAtAdvances(uint growthSeed,
         IReadOnlyList<(string ClassId, ImmutableArray<short> Rates)> classes, int maxAdvances,
@@ -57,14 +121,8 @@ public static class LevelUpSimulation
     {
         if (classes.Count == 0)
             yield break;
-        var currentStats = new int[9];
-        var statCaps = Enumerable.Repeat(99, currentStats.Length).ToArray();
-        foreach (int index in cappedStatIndices)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(index, nameof(cappedStatIndices));
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, currentStats.Length, nameof(cappedStatIndices));
-            currentStats[index] = statCaps[index];
-        }
+        var statCaps = GetGainCaps(cappedStatIndices);
+        var currentStats = new int[statCaps.Length];
         for (int remaining = maxAdvances; remaining >= 0; remaining--)
         {
             uint nextSeed = growthSeed;
@@ -81,5 +139,18 @@ public static class LevelUpSimulation
             }
             growthSeed = nextSeed;
         }
+    }
+
+    // 開始時から上限の能力は増分の上限を0とし、すべての能力を開始時との差分で扱う。
+    private static int[] GetGainCaps(ImmutableArray<int> cappedStatIndices)
+    {
+        var caps = Enumerable.Repeat(99, 9).ToArray();
+        foreach (int index in cappedStatIndices)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(index, nameof(cappedStatIndices));
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, caps.Length, nameof(cappedStatIndices));
+            caps[index] = 0;
+        }
+        return caps;
     }
 }

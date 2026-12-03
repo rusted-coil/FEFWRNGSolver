@@ -95,6 +95,7 @@ public sealed class MainViewModel
         new(StatGrowthCondition.MustNotGrow, m_Text["SYS_FILTER_MUST_NOT_GROW"])
     ];
     public GrowthSetupViewModel Setup { get; }
+    public ConsecutiveLevelUpViewModel Consecutive { get; }
     public bool CanSelectPartThree => Setup.SelectedUnit?.HasPrePartThreeGuarantee == true;
     public string GuaranteedStatCount
     {
@@ -183,6 +184,7 @@ public sealed class MainViewModel
             new(text, "SYS_RESISTANCE_LABEL", 7), new(text, "SYS_LUCK_LABEL", 5), new(text, "SYS_CHARM_LABEL", 8)
         ];
         Setup = new(text, masterData ?? GrowthRateMasterData.Default);
+        Consecutive = new(this, text);
         Setup.UnitChanged += RestoreUnit;
         Setup.Changed += OnSettingsChanged;
     }
@@ -238,6 +240,7 @@ public sealed class MainViewModel
         m_PredictionSource = null;
         Results = [];
         m_Error = null;
+        Consecutive.Clear();
     }
 
     private void RefreshGrowthRates()
@@ -249,13 +252,21 @@ public sealed class MainViewModel
             GrowthRates[i].ApplySetup(Setup.IsManual ? null : selectedRates[i]);
     }
 
+    internal bool TryReadAndSaveSeed(out uint seed)
+    {
+        seed = 0;
+        if (GrowthSeed is not { Length: 8 } || !uint.TryParse(GrowthSeed, NumberStyles.AllowHexSpecifier,
+                CultureInfo.InvariantCulture, out seed))
+            return false;
+        SaveSettings(seed);
+        return true;
+    }
+
     public bool Calculate()
     {
-        if (GrowthSeed is not { Length: 8 } || !uint.TryParse(GrowthSeed, NumberStyles.AllowHexSpecifier,
-                CultureInfo.InvariantCulture, out uint seed))
+        if (!TryReadAndSaveSeed(out uint seed))
             return Fail(new("SYS_INVALID_GROWTH_SEED"));
 
-        SaveSettings(seed);
         if (!int.TryParse(MaxAdvances, NumberStyles.None, CultureInfo.InvariantCulture, out int maxAdvances)
             || maxAdvances is < 0 or > 10_000)
             return Fail(new("SYS_INVALID_MAX_RNG_ADVANCES"));
@@ -263,34 +274,10 @@ public sealed class MainViewModel
         if (MinGrowthCount < 0 || MaxGrowthCount > GrowthRates.Count || MinGrowthCount > MaxGrowthCount)
             return Fail(new("SYS_INVALID_GROWTH_COUNT"));
 
-        if (!TryGetGuaranteedStatCount(out var targetStatCount))
-            return Fail(new("SYS_INVALID_GUARANTEED_STAT_COUNT"));
+        if (!TryGetPredictionClasses(out var candidates, out var targetStatCount, out var error))
+            return Fail(error);
 
-        IEnumerable<string> classIds = ConsiderClassChanges
-            ? Setup.Classes.Select(job => job.Id).Where(IsPredictionClassSelected)
-            : [Setup.ClassId];
-        var candidates = new List<(string ClassId, ImmutableArray<short> Rates)>();
-        foreach (string id in classIds)
-        {
-            ImmutableArray<short> rates;
-            var settings = ConsiderClassChanges ? GetPredictionSettings(id) : m_InheritedSettings;
-            if (id == Setup.ClassId && settings == m_InheritedSettings)
-            {
-                if (!TryGetEffectiveRates(out rates, out var error))
-                    return Fail(error);
-            }
-            else
-            {
-                var skill = settings.SkillBonus ?? SelectedSkillBonus;
-                rates = Setup.GetEffectiveRates(IsSkillAvailable(skill, id) ? skill : GrowthSkillBonus.None, id,
-                    settings.AnimalId ?? Setup.AnimalId, settings.AnimalId is null ? Setup.Affection : settings.Affection);
-            }
-            candidates.Add((id, rates));
-        }
-
-        var cappedStats = GrowthRates.Where(input => input.Condition == StatGrowthCondition.Capped)
-            .Select(input => input.InternalIndex).ToImmutableArray();
-        var steps = LevelUpSimulation.PredictClassesAtAdvances(seed, candidates, maxAdvances, cappedStats, targetStatCount);
+        var steps = LevelUpSimulation.PredictClassesAtAdvances(seed, candidates, maxAdvances, GetCappedStatIndices(), targetStatCount);
         var rows = new List<LevelUpRow>(maxAdvances + 1);
         int previousAdvance = -1;
         int minimumExamPassRate = 0;
@@ -319,17 +306,52 @@ public sealed class MainViewModel
         return true;
     }
 
-    public string PredictionCsvFileName
+    internal ImmutableArray<int> GetCappedStatIndices() =>
+        [.. GrowthRates.Where(input => input.Condition == StatGrowthCondition.Capped).Select(input => input.InternalIndex)];
+
+    internal bool TryGetPredictionClasses(out List<(string ClassId, ImmutableArray<short> Rates)> candidates,
+        out byte targetStatCount, out ValidationError error)
     {
-        get
+        candidates = [];
+        if (!TryGetGuaranteedStatCount(out targetStatCount))
         {
-            if (m_PredictionSource is not { } source)
-                return "";
-            var unit = Setup.Units.First(option => option.Id == Setup.UnitId).Name;
-            var job = source.ClassId.Length == 0 ? m_Text["SYS_UNIT_UNSPECIFIED"] : m_Text.Job(source.ClassId);
-            var name = $"{unit}_{source.GrowthSeed}_{job}.csv";
-            return string.Concat(name.Select(c => c < ' ' || "<>:\"/\\|?*".Contains(c) ? '_' : c));
+            error = new("SYS_INVALID_GUARANTEED_STAT_COUNT");
+            return false;
         }
+
+        IEnumerable<string> classIds = ConsiderClassChanges
+            ? Setup.Classes.Select(job => job.Id).Where(IsPredictionClassSelected)
+            : [Setup.ClassId];
+        foreach (string id in classIds)
+        {
+            ImmutableArray<short> rates;
+            var settings = ConsiderClassChanges ? GetPredictionSettings(id) : m_InheritedSettings;
+            if (id == Setup.ClassId && settings == m_InheritedSettings)
+            {
+                if (!TryGetEffectiveRates(out rates, out error))
+                    return false;
+            }
+            else
+            {
+                var skill = settings.SkillBonus ?? SelectedSkillBonus;
+                rates = Setup.GetEffectiveRates(IsSkillAvailable(skill, id) ? skill : GrowthSkillBonus.None, id,
+                    settings.AnimalId ?? Setup.AnimalId, settings.AnimalId is null ? Setup.Affection : settings.Affection);
+            }
+            candidates.Add((id, rates));
+        }
+        error = default;
+        return true;
+    }
+
+    public string PredictionCsvFileName => m_PredictionSource is { } source
+        ? GetCsvFileName(source.GrowthSeed, source.ClassId) : "";
+
+    internal string GetCsvFileName(string growthSeed, string classId, string suffix = "")
+    {
+        var unit = Setup.Units.First(option => option.Id == Setup.UnitId).Name;
+        var job = classId.Length == 0 ? m_Text["SYS_UNIT_UNSPECIFIED"] : m_Text.Job(classId);
+        var name = $"{unit}_{growthSeed}_{job}{suffix}.csv";
+        return string.Concat(name.Select(c => c < ' ' || "<>:\"/\\|?*".Contains(c) ? '_' : c));
     }
 
     public string CreatePredictionCsv()
@@ -337,7 +359,7 @@ public sealed class MainViewModel
         var csv = new StringBuilder();
         string[] cells = [m_Text["SYS_RNG_ADVANCES"], m_Text["SYS_JOB"], m_Text["SYS_GROWTH_SEED"], m_Text["SYS_EXAM"],
             .. GrowthRates.Select(stat => stat.Name), m_Text["SYS_NEXT_GROWTH_SEED"]];
-        AppendRow();
+        AppendCsvRow(csv, cells);
         foreach (var row in Results)
         {
             cells[0] = row.Advances.ToString();
@@ -347,24 +369,24 @@ public sealed class MainViewModel
             for (int i = 0; i < row.StatGains.Length; i++)
                 cells[i + 4] = row.StatGains[i].ToString("+0;−0;0");
             cells[^1] = row.NextGrowthSeed;
-            AppendRow();
+            AppendCsvRow(csv, cells);
         }
         return csv.ToString();
+    }
 
-        void AppendRow()
+    internal static void AppendCsvRow(StringBuilder csv, string[] cells)
+    {
+        for (int i = 0; i < cells.Length; i++)
         {
-            for (int i = 0; i < cells.Length; i++)
-            {
-                if (i > 0)
-                    csv.Append(',');
-                var value = cells[i];
-                if (value.AsSpan().ContainsAny(",\"\r\n"))
-                    csv.Append('"').Append(value.Replace("\"", "\"\"")).Append('"');
-                else
-                    csv.Append(value);
-            }
-            csv.Append("\r\n");
+            if (i > 0)
+                csv.Append(',');
+            var value = cells[i];
+            if (value.AsSpan().ContainsAny(",\"\r\n"))
+                csv.Append('"').Append(value.Replace("\"", "\"\"")).Append('"');
+            else
+                csv.Append(value);
         }
+        csv.Append("\r\n");
     }
 
     private bool MatchesGrowthConditions(ImmutableArray<int> gains)

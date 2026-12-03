@@ -51,7 +51,7 @@ public sealed class ObservedGrowthSequence
         foreach (int expected in m_BonusMasks)
         {
             if (m_Roll.IsDeterministic)
-                nextSeed = new GrowthRandom(nextSeed).Next31();
+                nextSeed = RandomLevelUp.GetNextGrowthSeed(nextSeed);
             else if (m_Roll.RollBonusMask(nextSeed, out nextSeed) != expected)
                 return false;
         }

@@ -1,0 +1,99 @@
+@using FEFWRNGSolver.App
+@using FEFWRNGSolver.Presentation
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+
+<h2>@Text["SYS_CONSECUTIVE_TAB"]</h2>
+<form @onsubmit="OnCalculate" @onsubmit:preventDefault>
+    <div class="prediction-settings">
+        <label>@Text["SYS_GROWTH_SEED_INPUT"]
+            <input class="seed" @bind="Model.GrowthSeed" @bind:event="oninput"
+                   placeholder="@Text["SYS_GROWTH_SEED_EXAMPLE"]" spellcheck="false" autocapitalize="characters" />
+        </label>
+        <label>@Text["SYS_START_LEVEL"]
+            <input type="number" min="1" max="99" required @bind="Simulation.StartLevel" @bind:event="oninput" />
+        </label>
+        <label>@Text["SYS_END_LEVEL"]
+            <input type="number" min="1" max="99" required @bind="Simulation.EndLevel" @bind:event="oninput" />
+        </label>
+        <label>@Text["SYS_EXAM_COUNT"]
+            <input type="number" min="0" max="10000" required @bind="Simulation.ExamCount" @bind:event="oninput" />
+        </label>
+    </div>
+    <PredictionClassSettings @key="Model.Setup.UnitId" Model="Model"
+                             PanelId="consecutive-class-settings" SettingsChanged="SettingsChanged" />
+    @if (Simulation.ErrorMessage is not null)
+    {
+        <p role="alert">@Simulation.ErrorMessage</p>
+    }
+    @ChildContent
+</form>
+
+<h3>@Text["SYS_PREDICTION_RESULTS"]</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="@Text["SYS_PREDICTION_RESULTS"]">
+    <table>
+        <thead>
+            <tr>
+                @SortHeader(ConsecutiveLevelUpViewModel.AdvancesSortColumn, Text["SYS_RNG_ADVANCES"])
+                @SortHeader(ConsecutiveLevelUpViewModel.ClassSortColumn, Text["SYS_JOB"])
+                <th scope="col" class="compact-column" @attributes="@(Tooltip.For(Text["SYS_EXAM_MIN_PASS_RATE_TOOLTIP"]))">
+                    @Text["SYS_EXAM"]
+                </th>
+                @for (int i = 0; i < Model.GrowthRates.Count; i++)
+                {
+                    @SortHeader(i, Model.GrowthRates[i].Name)
+                }
+                <th scope="col">@Text["SYS_NEXT_GROWTH_SEED"]</th>
+            </tr>
+        </thead>
+        <tbody @key="Simulation.Results">
+            @if (Simulation.Results.Count == 0)
+            {
+                <tr><td class="empty" colspan="13">@Text[Simulation.HasCalculated ? "SYS_PREDICTION_NO_MATCHES" : "SYS_PREDICTION_EMPTY"]</td></tr>
+            }
+            else
+            {
+                <Virtualize TItem="LevelUpTotalRow" ItemsProvider="GetRows" Context="row" ItemSize="40" SpacerElement="tr">
+                    <tr @key="(row.Advances, row.ClassId)">
+                        <td>@row.Advances</td>
+                        <td>@Text.Job(row.ClassId)</td>
+                        <td>@Text.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate)</td>
+                        @foreach (var gain in row.StatGains)
+                        {
+                            <td class="@(gain > 0 ? "gain" : null)">@gain.ToString("+0;−0;0")</td>
+                        }
+                        <SeedCell Seed="@(row.NextGrowthSeed.ToString("X8"))" SeedAdopted="SeedAdopted" />
+                    </tr>
+                </Virtualize>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [CascadingParameter] public LocalizationCatalog Text { get; set; } = null!;
+    [Parameter, EditorRequired] public MainViewModel Model { get; set; } = null!;
+    [Parameter, EditorRequired] public EventCallback OnCalculate { get; set; }
+    [Parameter, EditorRequired] public EventCallback<uint> SeedAdopted { get; set; }
+    [Parameter, EditorRequired] public EventCallback SettingsChanged { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
+    private ConsecutiveLevelUpViewModel Simulation => Model.Consecutive;
+
+    private RenderFragment SortHeader(int column, string name) => @<th scope="col" class="sortable-column"
+        aria-sort="@(Simulation.SortColumn == column ? (Simulation.SortDescending ? "descending" : "ascending") : null)">
+        <button type="button" @onclick="() => Simulation.SortBy(column)">
+            @name
+            @if (Simulation.SortColumn == column)
+            {
+                <span aria-hidden="true">@(Simulation.SortDescending ? "↓" : "↑")</span>
+            }
+        </button>
+    </th>;
+
+    private ValueTask<ItemsProviderResult<LevelUpTotalRow>> GetRows(ItemsProviderRequest request)
+    {
+        var results = Simulation.Results;
+        return ValueTask.FromResult(new ItemsProviderResult<LevelUpTotalRow>(
+            results.Skip(request.StartIndex).Take(request.Count), results.Count));
+    }
+}

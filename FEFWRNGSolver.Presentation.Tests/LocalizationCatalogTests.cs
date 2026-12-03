@@ -104,6 +104,42 @@ public sealed class LocalizationCatalogTests
     }
 
     [TestMethod]
+    public async Task ConsecutiveClassSortUsesDisplayNamesAndKeepsAdvancesAscendingInBothDirections()
+    {
+        var catalog = await LoadBundledCatalog("en");
+        var main = new MainViewModel(new TestStore(), catalog);
+        main.Setup.UnitId = "PID_ムウ";
+        main.ConsiderClassChanges = true;
+        main.SetPredictionClassSelected("JID_剣士", true);
+        main.SetPredictionClassSelected("JID_戦車兵", true);
+        main.GrowthSeed = "075BCD15";
+        var model = main.Consecutive;
+        model.ExamCount = "2";
+        Assert.IsTrue(model.Calculate(), model.ErrorMessage);
+
+        model.SortBy(ConsecutiveLevelUpViewModel.AdvancesSortColumn);
+        Assert.AreEqual(2, model.Results[0].Advances);
+        model.SortBy(ConsecutiveLevelUpViewModel.ClassSortColumn);
+        AssertOrder("Charioteer", "Myrmidon");
+        model.SortBy(ConsecutiveLevelUpViewModel.ClassSortColumn);
+        AssertOrder("Myrmidon", "Charioteer");
+        catalog.Select("jp");
+        Assert.IsTrue(model.SortDescending);
+        AssertOrder("戦車兵", "剣士");
+
+        void AssertOrder(params string[] names)
+        {
+            var expected = names.SelectMany(name => Enumerable.Range(0, 3).Select(i => $"{i},{name}")).ToArray();
+            var displayed = model.Results.Select(row => $"{row.Advances},{catalog.Job(row.ClassId)}").ToArray();
+            CollectionAssert.AreEqual(expected, displayed);
+            var lines = model.CreateCsv().Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+            Assert.AreEqual(expected.Length + 1, lines.Length);
+            for (int i = 0; i < expected.Length; i++)
+                StringAssert.StartsWith(lines[i + 1], expected[i] + ",");
+        }
+    }
+
+    [TestMethod]
     public async Task ExportsAllClassesInTheDisplayLanguageWithTheCalculatedSeedAndBaseClass()
     {
         var catalog = await LocalizationCatalog.LoadAsync(path => Task.FromResult<string?>(path == "en/job.json"

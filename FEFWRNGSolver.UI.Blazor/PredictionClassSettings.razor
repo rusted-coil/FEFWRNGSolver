@@ -1,0 +1,90 @@
+@using FEFWRNGSolver.Domain
+@using FEFWRNGSolver.Presentation
+@using Microsoft.AspNetCore.Components.Web
+
+<div class="class-options" @onchange="SettingsChanged">
+    <div class="class-change-controls">
+        <label><input type="checkbox" @bind="Model.ConsiderClassChanges" disabled="@Model.Setup.IsManual" />
+            @Text["SYS_CONSIDER_CLASS_CHANGES"]
+        </label>
+        <button type="button" class="secondary" disabled="@Model.Setup.IsManual"
+                aria-expanded="@(m_ShowClassSettings ? "true" : "false")" aria-controls="@PanelId"
+                @onclick="() => m_ShowClassSettings = !m_ShowClassSettings">@Text["SYS_SETTINGS"]</button>
+    </div>
+    <div id="@PanelId" class="class-settings">
+        @if (m_ShowClassSettings)
+        {
+            <div class="class-tiers">
+                @foreach (var group in Model.Setup.PredictionClassGroups)
+                {
+                    <fieldset>
+                        <legend>@group.Name</legend>
+                        @foreach (var job in group.Classes)
+                        {
+                            var selected = Model.IsPredictionClassSelected(job.Id);
+                            var settings = Model.GetPredictionSettings(job.Id);
+                            var showSettings = selected && job.IsAvailable;
+                            <div @key="job.Id" role="group" aria-label="@job.Name">
+                                <label class="class-choice">
+                                    <input type="checkbox" disabled="@(!job.IsAvailable)"
+                                           @bind:get="selected"
+                                           @bind:set="(bool value) => Model.SetPredictionClassSelected(job.Id, value)" />
+                                    @job.Name
+                                </label>
+                                @if (showSettings && Model.GetPredictionSkillOptions(job.Id) is { Count: > 1 } skills)
+                                {
+                                    <label class="class-setting">@Text["SYS_SKILL_BONUS"]
+                                        <select @bind:get="settings.SkillBonus"
+                                                @bind:set="(GrowthSkillBonus? value) => Model.SetPredictionSettings(job.Id, settings with { SkillBonus = value })">
+                                            <option value="">@Text["SYS_USE_UNIT_SETTINGS"]</option>
+                                            @foreach (var skill in skills)
+                                            {
+                                                <option value="@skill.Value">@skill.Name</option>
+                                            }
+                                        </select>
+                                    </label>
+                                }
+                                @if (showSettings && Model.GetPredictionAnimalOptions(job.Id) is { Count: > 1 } animals)
+                                {
+                                    <div class="class-animal">
+                                        <label class="class-setting">@Text["SYS_ANIMAL"]
+                                            <select @bind:get="settings.AnimalId ?? UseUnitAnimal"
+                                                    @bind:set="(string? value) => Model.SetPredictionSettings(job.Id, settings with { AnimalId = value == UseUnitAnimal ? null : value })">
+                                                <option value="@UseUnitAnimal">@Text["SYS_USE_UNIT_SETTINGS"]</option>
+                                                @foreach (var animal in animals)
+                                                {
+                                                    <option value="@animal.Id">@animal.Name</option>
+                                                }
+                                            </select>
+                                        </label>
+                                        @if (!string.IsNullOrEmpty(settings.AnimalId))
+                                        {
+                                            <label class="class-setting">@Text["SYS_AFFECTION"]
+                                                <select @bind:get="settings.Affection"
+                                                        @bind:set="(int value) => Model.SetPredictionSettings(job.Id, settings with { Affection = value })">
+                                                    @foreach (var level in GrowthSetupViewModel.AffectionLevels)
+                                                    {
+                                                        <option value="@level">@level</option>
+                                                    }
+                                                </select>
+                                            </label>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </fieldset>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public LocalizationCatalog Text { get; set; } = null!;
+    [Parameter, EditorRequired] public MainViewModel Model { get; set; } = null!;
+    [Parameter, EditorRequired] public string PanelId { get; set; } = null!;
+    [Parameter, EditorRequired] public EventCallback SettingsChanged { get; set; }
+    private const string UseUnitAnimal = "__unit__";
+    private bool m_ShowClassSettings;
+}

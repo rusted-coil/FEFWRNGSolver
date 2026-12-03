@@ -1,5 +1,5 @@
-export async function copyCsv(source, unavailable, denied) {
-    const readCsv = () => source.invokeMethod("CreatePredictionCsv");
+export async function copyCsv(source, consecutive, unavailable, denied) {
+    const readCsv = () => source.invokeMethod("CreateCsv", consecutive);
     try {
         if (window.ClipboardItem && navigator.clipboard?.write) {
             // Request clipboard access during the click, before formatting a large result set.
@@ -17,8 +17,8 @@ export async function copyCsv(source, unavailable, denied) {
     }
 }
 
-export async function saveCsv(source, suggestedName, description, filenamePrompt) {
-    const makeFile = () => new Blob(["\uFEFF", source.invokeMethod("CreatePredictionCsv")], { type: "text/csv;charset=utf-8" });
+export async function saveCsv(source, consecutive, suggestedName, description, filenamePrompt) {
+    const makeFile = () => new Blob(["\uFEFF", source.invokeMethod("CreateCsv", consecutive)], { type: "text/csv;charset=utf-8" });
     if (typeof window.showSaveFilePicker === "function") {
         // Start the picker during the click, then capture the results before any later edits.
         const selection = window.showSaveFilePicker({

@@ -109,6 +109,7 @@ button:disabled { cursor: default; opacity: .55; }
 .search-progress progress { width: 100%; accent-color: #1a6858; }
 .table-scroll { overflow: auto; max-height: 65vh; }
 .prediction-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.prediction-settings + .class-options { margin-top: 1rem; }
 .prediction-export { display: flex; gap: .5rem; margin-inline-start: auto; }
 .copy-toast { position: fixed; right: 1rem; bottom: 1rem; z-index: 4; pointer-events: none;
     max-width: min(30rem, calc(100% - 2rem)); overflow-wrap: anywhere; }
@@ -117,6 +118,9 @@ button:disabled { cursor: default; opacity: .55; }
 table { width: 100%; border-spacing: 0; white-space: nowrap; text-align: center; }
 thead th { position: sticky; top: 0; background: #e6eeea; font-size: .875rem; }
 th.compact-column { width: 1%; }
+th.sortable-column { padding: 0; }
+.sortable-column button { width: 100%; height: 100%; padding: 0 .55rem; color: inherit; background: transparent; }
+.sortable-column button:hover { background: #d4e3dc; }
 th[title] { cursor: help; }
 th, td { height: 40px; padding: 0 .55rem; border-bottom: 1px solid #e0e7e3; }
 .seed { font-family: Consolas, monospace; letter-spacing: .04em; }

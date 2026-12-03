@@ -10,12 +10,11 @@ public sealed partial class MainForm : Form
     private readonly MainViewModel m_ViewModel;
     private readonly ToolTip m_CopyToast;
     private readonly Label m_Error = new() { AutoSize = true, ForeColor = SystemColors.WindowText };
-    private readonly FlowLayoutPanel m_ExportActions = new()
-    {
-        AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Anchor = AnchorStyles.Right,
-        Margin = Padding.Empty, WrapContents = false
-    };
-    private readonly DataGridView m_Results = new()
+    private readonly FlowLayoutPanel m_ExportActions;
+    private readonly DataGridView m_Results = CreateResultGrid();
+    private event Action? ClassComparisonChanged;
+
+    private static DataGridView CreateResultGrid() => new()
     {
         Dock = DockStyle.Fill,
         ReadOnly = true,
@@ -49,13 +48,16 @@ public sealed partial class MainForm : Form
         var settings = new GrowthSettingsPanel(m_ViewModel, m_Text) { TabIndex = 0 };
         var tabs = new TabControl { Dock = DockStyle.Fill, Padding = new Point(20, 8), TabIndex = 1 };
         var prediction = new TabPage { AutoScrollMinSize = new Size(0, 475) };
+        var consecutive = new TabPage();
         var search = new TabPage();
         m_Text.Bind(() => prediction.Text = catalog["SYS_PREDICTION_TAB"]);
+        m_Text.Bind(() => consecutive.Text = catalog["SYS_CONSECUTIVE_TAB"]);
         m_Text.Bind(() => search.Text = catalog["SYS_SEARCH_TAB"]);
         var searchPanel = new SeedSearchPanel(searchModel, settings, m_Text) { Dock = DockStyle.Fill };
         search.Controls.Add(searchPanel);
         tabs.TabPages.Add(search);
         tabs.TabPages.Add(prediction);
+        tabs.TabPages.Add(consecutive);
         var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
         content.Controls.Add(tabs);
         content.Controls.Add(settings);
@@ -63,11 +65,7 @@ public sealed partial class MainForm : Form
         MainMenuStrip = CreateMenu(catalog, saveLanguage);
         Controls.Add(MainMenuStrip);
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(12) };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int i = 0; i < layout.RowCount - 1; i++)
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var layout = CreateResultLayout(rowCount: 4);
         prediction.Controls.Add(layout);
 
         var inputs = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = false };
@@ -76,54 +74,27 @@ public sealed partial class MainForm : Form
         layout.Controls.Add(inputs, 0, 0);
         layout.Controls.Add(CreatePredictionFilters(), 0, 1);
 
-        var actions = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 3, RowCount = 1 };
-        actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var calculate = new Button { AutoSize = true, Anchor = AnchorStyles.Left };
-        m_Text.Bind(() => calculate.Text = catalog["SYS_CALCULATE"]);
+        var calculate = new Button();
         calculate.Click += (_, _) =>
         {
             m_ViewModel.Calculate();
             RefreshPredictionResults();
         };
-        actions.Controls.Add(calculate, 0, 0);
-        m_Error.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        actions.Controls.Add(m_Error, 1, 0);
-        var copy = new Button { AutoSize = true };
-        var save = new Button { AutoSize = true };
-        m_Text.Bind(() => copy.Text = catalog["SYS_COPY"]);
-        m_Text.Bind(() => save.Text = catalog["SYS_SAVE"]);
-        copy.Click += (_, _) => CopyPredictionCsv(copy);
-        save.Click += (_, _) => SavePredictionCsv();
-        m_ExportActions.Controls.Add(copy);
-        m_ExportActions.Controls.Add(save);
-        actions.Controls.Add(m_ExportActions, 2, 0);
-        tabs.SelectedIndexChanged += (_, _) => AcceptButton = tabs.SelectedTab == prediction ? calculate : null;
-        layout.Controls.Add(actions, 0, 2);
+        m_ExportActions = CreateExportActions(m_ViewModel.CreatePredictionCsv, () => m_ViewModel.PredictionCsvFileName);
+        layout.Controls.Add(CreateResultActions(calculate, m_Error, m_ExportActions), 0, 2);
+        var (calculateConsecutive, refreshConsecutive, consecutiveNextSeed) = ConfigureConsecutiveTab(consecutive, seedInput);
+        tabs.SelectedIndexChanged += (_, _) => AcceptButton = tabs.SelectedTab == prediction ? calculate
+            : tabs.SelectedTab == consecutive ? calculateConsecutive : null;
 
-        AddResultColumn(() => catalog["SYS_RNG_ADVANCES"], 68);
-        var classColumn = AddResultColumn(() => catalog["SYS_JOB"], 110);
-        m_Text.Bind(() => classColumn.MinimumWidth = m_ViewModel.Setup.PredictionClassGroups
-            .SelectMany(group => group.Classes)
-            .Select(job => TextRenderer.MeasureText(job.Name, m_Results.Font).Width + 4)
-            .Append(110).Max());
-        var growthSeedColumn = AddResultColumn(() => catalog["SYS_GROWTH_SEED"], 110);
-        var examColumn = AddResultColumn(() => catalog["SYS_EXAM"], 42);
-        examColumn.AutoSizeMode = DataGridViewAutoSizeColumnMode.ColumnHeader;
-        m_Text.Bind(() => examColumn.MinimumWidth =
-            TextRenderer.MeasureText(catalog.Format("SYS_EXAM_MIN_PASS_RATE", 100), m_Results.Font).Width + 4);
-        m_Text.BindToolTip(examColumn, "SYS_EXAM_MIN_PASS_RATE_TOOLTIP");
+        AddResultColumn(m_Results, () => catalog["SYS_RNG_ADVANCES"], 68);
+        AddClassColumn(m_Results);
+        var growthSeedColumn = AddResultColumn(m_Results, () => catalog["SYS_GROWTH_SEED"], 110);
+        AddExamColumn(m_Results);
         foreach (var stat in m_ViewModel.GrowthRates)
-            AddResultColumn(() => stat.Name, 42).DefaultCellStyle.Format = "+0;-0;0";
-        var nextSeedColumn = AddResultColumn(() => catalog["SYS_NEXT_GROWTH_SEED"], 110);
-        var seedMenu = new SeedCellMenu(m_Results, m_Text, AdoptSeed);
-        components!.Add(seedMenu);
-        m_Results.CellContextMenuStripNeeded += (_, e) =>
-        {
-            if (e.RowIndex >= 0 && (e.ColumnIndex == growthSeedColumn.Index || e.ColumnIndex == nextSeedColumn.Index))
-                e.ContextMenuStrip = seedMenu;
-        };
+            AddResultColumn(m_Results, () => stat.Name, 42).DefaultCellStyle.Format = "+0;-0;0";
+        var nextSeedColumn = AddResultColumn(m_Results, () => catalog["SYS_NEXT_GROWTH_SEED"], 110);
+        BindSeedMenu(growthSeedColumn, nextSeedColumn);
+        BindSeedMenu(consecutiveNextSeed);
         m_Results.CellValueNeeded += OnResultCellValueNeeded;
         layout.Controls.Add(m_Results, 0, 3);
         m_Text.Bind(RefreshPredictionResults);
@@ -132,7 +103,11 @@ public sealed partial class MainForm : Form
         {
             seedInput.Text = m_ViewModel.GrowthSeed;
             RefreshPredictionResults();
-            tabs.SelectedTab = seedInput.Text.Length == 0 ? search : prediction;
+            refreshConsecutive();
+            if (seedInput.Text.Length == 0)
+                tabs.SelectedTab = search;
+            else if (tabs.SelectedTab != consecutive)
+                tabs.SelectedTab = prediction;
         }
 
         m_ViewModel.UnitSelected += ShowUnitTab;
@@ -142,6 +117,18 @@ public sealed partial class MainForm : Form
         {
             m_ViewModel.AdoptGrowthSeed(seed);
             ShowUnitTab();
+        }
+
+        void BindSeedMenu(DataGridViewColumn seedColumn, DataGridViewColumn? otherSeedColumn = null)
+        {
+            var grid = seedColumn.DataGridView!;
+            var menu = new SeedCellMenu(grid, m_Text, AdoptSeed);
+            components!.Add(menu);
+            grid.CellContextMenuStripNeeded += (_, e) =>
+            {
+                if (e.RowIndex >= 0 && (e.ColumnIndex == seedColumn.Index || e.ColumnIndex == otherSeedColumn?.Index))
+                    e.ContextMenuStrip = menu;
+            };
         }
     }
 
@@ -266,13 +253,18 @@ public sealed partial class MainForm : Form
             consider.Text = m_Text.Catalog["SYS_CONSIDER_CLASS_CHANGES"];
             settings.Text = m_Text.Catalog["SYS_SETTINGS"];
         });
-        consider.Click += (_, _) => m_ViewModel.ConsiderClassChanges = consider.Checked;
+        consider.Click += (_, _) =>
+        {
+            m_ViewModel.ConsiderClassChanges = consider.Checked;
+            ClassComparisonChanged?.Invoke();
+        };
         settings.Click += (_, _) =>
         {
             using var dialog = new PredictionClassDialog(m_ViewModel, m_Text.Catalog);
             dialog.ShowDialog(this);
         };
         m_ViewModel.UnitSelected += RefreshSelection;
+        ClassComparisonChanged += RefreshSelection;
         RefreshSelection();
         return panel;
 
@@ -283,16 +275,79 @@ public sealed partial class MainForm : Form
         }
     }
 
-    private DataGridViewTextBoxColumn AddResultColumn(Func<string> header, int width)
+    private static TableLayoutPanel CreateResultLayout(int rowCount)
+    {
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = rowCount, Padding = new Padding(12) };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (int i = 0; i < layout.RowCount - 1; i++)
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        return layout;
+    }
+
+    private TableLayoutPanel CreateResultActions(Button calculate, Label error, FlowLayoutPanel exportActions)
+    {
+        var actions = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 3, RowCount = 1 };
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        calculate.AutoSize = true;
+        calculate.Anchor = AnchorStyles.Left;
+        m_Text.Bind(() => calculate.Text = m_Text.Catalog["SYS_CALCULATE"]);
+        error.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        actions.Controls.Add(calculate, 0, 0);
+        actions.Controls.Add(error, 1, 0);
+        actions.Controls.Add(exportActions, 2, 0);
+        return actions;
+    }
+
+    private FlowLayoutPanel CreateExportActions(Func<string> createCsv, Func<string> fileName)
+    {
+        var panel = new FlowLayoutPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Anchor = AnchorStyles.Right,
+            Margin = Padding.Empty, WrapContents = false
+        };
+        var copy = new Button { AutoSize = true };
+        var save = new Button { AutoSize = true };
+        m_Text.Bind(() => copy.Text = m_Text.Catalog["SYS_COPY"]);
+        m_Text.Bind(() => save.Text = m_Text.Catalog["SYS_SAVE"]);
+        copy.Click += (_, _) => CopyCsv(copy, createCsv);
+        save.Click += (_, _) => SaveCsv(fileName(), createCsv);
+        panel.Controls.Add(copy);
+        panel.Controls.Add(save);
+        return panel;
+    }
+
+    private DataGridViewTextBoxColumn AddResultColumn(DataGridView grid, Func<string> header, int width, int? sortColumn = null)
     {
         var column = new DataGridViewTextBoxColumn
         {
             MinimumWidth = width, FillWeight = width,
-            SortMode = DataGridViewColumnSortMode.NotSortable
+            Tag = sortColumn,
+            SortMode = sortColumn.HasValue ? DataGridViewColumnSortMode.Programmatic : DataGridViewColumnSortMode.NotSortable
         };
         m_Text.Bind(() => column.HeaderText = header());
-        m_Results.Columns.Add(column);
+        grid.Columns.Add(column);
         return column;
+    }
+
+    private void AddClassColumn(DataGridView grid, int? sortColumn = null)
+    {
+        var column = AddResultColumn(grid, () => m_Text.Catalog["SYS_JOB"], 110, sortColumn);
+        m_Text.Bind(() => column.MinimumWidth = m_ViewModel.Setup.PredictionClassGroups
+            .SelectMany(group => group.Classes)
+            .Select(job => TextRenderer.MeasureText(job.Name, grid.Font).Width + 4)
+            .Append(110).Max());
+    }
+
+    private void AddExamColumn(DataGridView grid)
+    {
+        var exam = AddResultColumn(grid, () => m_Text.Catalog["SYS_EXAM"], 42);
+        exam.AutoSizeMode = DataGridViewAutoSizeColumnMode.ColumnHeader;
+        m_Text.Bind(() => exam.MinimumWidth =
+            TextRenderer.MeasureText(m_Text.Catalog.Format("SYS_EXAM_MIN_PASS_RATE", 100), grid.Font).Width + 4);
+        m_Text.BindToolTip(exam, "SYS_EXAM_MIN_PASS_RATE_TOOLTIP");
     }
 
     private void RefreshPredictionResults()
@@ -303,14 +358,14 @@ public sealed partial class MainForm : Form
         m_Results.Invalidate();
     }
 
-    private void CopyPredictionCsv(Button copy)
+    private void CopyCsv(Button copy, Func<string> createCsv)
     {
         m_CopyToast.Hide(copy);
         string message;
         int duration;
         try
         {
-            Clipboard.SetText(m_ViewModel.CreatePredictionCsv());
+            Clipboard.SetText(createCsv());
             message = m_Text.Catalog["SYS_COPIED"];
             duration = 3000;
         }
@@ -326,19 +381,19 @@ public sealed partial class MainForm : Form
         m_CopyToast.Show(message, copy, 0, copy.Height, duration);
     }
 
-    private void SavePredictionCsv()
+    private void SaveCsv(string fileName, Func<string> createCsv)
     {
         try
         {
             using var dialog = new SaveFileDialog
             {
-                FileName = m_ViewModel.PredictionCsvFileName,
+                FileName = fileName,
                 Filter = m_Text.Catalog["SYS_CSV_FILE"] + " (*.csv)|*.csv",
                 DefaultExt = "csv",
                 RestoreDirectory = true
             };
             if (dialog.ShowDialog(this) == DialogResult.OK)
-                File.WriteAllText(dialog.FileName, m_ViewModel.CreatePredictionCsv(), Encoding.UTF8);
+                File.WriteAllText(dialog.FileName, createCsv(), Encoding.UTF8);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ExternalException)
         {

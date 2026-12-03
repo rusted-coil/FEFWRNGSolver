@@ -8,6 +8,9 @@ public static class RandomLevelUp
 {
     private const int StatCount = 9;
 
+    /// <summary>レベルアップ1回で更新される成長seedを返します。</summary>
+    public static uint GetNextGrowthSeed(uint growthSeed) => new GrowthRandom(growthSeed).Next31();
+
     /// <summary>抽選成長を1レベル分行い、内部番号順の実際の上昇量と次の成長seedを返します。</summary>
     /// <param name="growthSeed">レベルアップ開始時の32ビットの成長seed。</param>
     /// <param name="effectiveGrowthRates">内部番号0～8の順に並べた実効成長率（％）。</param>

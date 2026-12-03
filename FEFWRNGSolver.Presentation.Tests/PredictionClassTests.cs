@@ -11,6 +11,65 @@ public sealed class PredictionClassTests
     private const string Horse = "汗血馬";
 
     [TestMethod]
+    public void ConsecutiveTotalsMatchEachSelectedClassGrownSeparately()
+    {
+        var model = CreateModel(Swordsman);
+        model.GrowthRates[0].Rate = "250";
+        model.ConsiderClassChanges = true;
+        model.SetPredictionClassSelected(Swordsman, true);
+        model.SetPredictionClassSelected(Charioteer, true);
+        model.SetPredictionSettings(Charioteer, new(GrowthSkillBonus.CharioteersPath45, Horse, 2));
+        var totals = model.Consecutive;
+        Assert.IsTrue(totals.Calculate(), totals.ErrorMessage);
+        Assert.AreEqual(32, totals.Results.Count);
+
+        var current = CreateModel(Swordsman);
+        current.GrowthRates[0].Rate = "250";
+        foreach (var single in new[] { current, CreateModel(Charioteer, GrowthSkillBonus.CharioteersPath45, Horse, 2) })
+        {
+            Assert.IsTrue(single.Consecutive.Calculate());
+            var matching = totals.Results.Where(row => row.ClassId == single.Setup.ClassId).ToArray();
+            Assert.AreEqual(single.Consecutive.Results.Count, matching.Length);
+            foreach (var (expected, actual) in single.Consecutive.Results.Zip(matching))
+            {
+                Assert.AreEqual(expected.Advances, actual.Advances);
+                Assert.AreEqual(expected.MinimumExamPassRate, actual.MinimumExamPassRate);
+                CollectionAssert.AreEqual(expected.StatGains.ToArray(), actual.StatGains.ToArray());
+            }
+        }
+        CollectionAssert.AreEqual(Enumerable.Range(0, 16).SelectMany(i => new[] { i, i }).ToArray(),
+            totals.Results.Select(row => row.Advances).ToArray());
+
+        model.ConsiderClassChanges = false;
+        totals.SortBy(0);
+        var lines = totals.CreateCsv().Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        StringAssert.StartsWith(lines[0], "消費数,兵種,試験,HP,");
+        for (int i = 0; i < totals.Results.Count; i++)
+        {
+            var row = totals.Results[i];
+            string job = model.Setup.Classes.Single(option => option.Id == row.ClassId).Name;
+            StringAssert.StartsWith(lines[i + 1], $"{row.Advances},{job},{row.MinimumExamPassRate}%,");
+        }
+        Assert.IsTrue(totals.Calculate());
+        Assert.AreEqual(16, totals.Results.Count);
+        Assert.IsTrue(totals.Results.All(row => row.ClassId == Swordsman));
+        var singleClassLines = totals.CreateCsv().Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.AreEqual(lines[0], singleClassLines[0]);
+        StringAssert.StartsWith(singleClassLines[1], "0,剣士,");
+    }
+
+    [TestMethod]
+    public void NoSelectedClassesProducesAnEmptyConsecutiveTableWithClassHeader()
+    {
+        var main = CreateModel(Swordsman);
+        main.ConsiderClassChanges = true;
+        Assert.IsTrue(main.Consecutive.Calculate());
+        Assert.IsTrue(main.Consecutive.HasCalculated);
+        Assert.AreEqual(0, main.Consecutive.Results.Count);
+        Assert.AreEqual("消費数,兵種,試験,HP,力,魔力,速さ,技,守備,魔防,幸運,魅力,次の成長seed\r\n", main.Consecutive.CreateCsv());
+    }
+
+    [TestMethod]
     public void PredictsEquippedCharioteerAlongsideCurrentSwordsman()
     {
         var model = CreateModel(Swordsman);

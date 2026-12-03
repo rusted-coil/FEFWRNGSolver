@@ -1,4 +1,3 @@
-@using FEFWRNGSolver.Domain
 @using FEFWRNGSolver.Presentation
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.AspNetCore.Components.Web.Virtualization
@@ -17,14 +16,15 @@
     <p role="alert">@m_Store.ErrorMessage</p>
 }
 <div class="tool-tabs" role="tablist" aria-label="@Text["SYS_TOOLS"]" @onkeydown="OnTabKeyDown">
-    <button type="button" role="tab" id="seed-tab" aria-controls="seed-panel"
-            aria-selected="@(m_ShowPrediction ? "false" : "true")" tabindex="@(m_ShowPrediction ? -1 : 0)"
-            @ref="m_SeedTab" @onclick="() => m_ShowPrediction = false">@Text["SYS_SEARCH_TAB"]</button>
-    <button type="button" role="tab" id="prediction-tab" aria-controls="prediction-panel"
-            aria-selected="@(m_ShowPrediction ? "true" : "false")" tabindex="@(m_ShowPrediction ? 0 : -1)"
-            @ref="m_PredictionTab" @onclick="() => m_ShowPrediction = true">@Text["SYS_PREDICTION_TAB"]</button>
+    @foreach (var tab in m_Tabs)
+    {
+        var selected = m_SelectedTab == tab.Tab;
+        <button type="button" role="tab" id="@(tab.Id)-tab" aria-controls="@(tab.Id)-panel"
+                aria-selected="@(selected ? "true" : "false")" tabindex="@(selected ? 0 : -1)"
+                @ref="m_TabButtons[(int)tab.Tab]" @onclick="() => m_SelectedTab = tab.Tab">@Text[tab.Title]</button>
+    }
 </div>
-<section id="prediction-panel" role="tabpanel" aria-labelledby="prediction-tab" hidden="@(!m_ShowPrediction)">
+<section id="prediction-panel" role="tabpanel" aria-labelledby="prediction-tab" hidden="@(m_SelectedTab != ToolTab.Prediction)">
     <h2>@Text["SYS_PREDICTION_TAB"]</h2>
     <form @onsubmit="Calculate" @onsubmit:preventDefault>
         <div class="prediction-settings">
@@ -59,97 +59,14 @@
                 <input type="number" min="0" max="9" required aria-label="@Text["SYS_FILTER_MAX_GROWTH_COUNT"]"
                        @bind="m_ViewModel.MaxGrowthCount" @bind:event="oninput" />
             </div>
-            <div class="class-change-controls">
-                <label><input type="checkbox" @bind="m_ViewModel.ConsiderClassChanges" disabled="@m_ViewModel.Setup.IsManual" />
-                    @Text["SYS_CONSIDER_CLASS_CHANGES"]
-                </label>
-                <button type="button" class="secondary" disabled="@m_ViewModel.Setup.IsManual"
-                        aria-expanded="@(m_ShowClassSettings ? "true" : "false")" aria-controls="prediction-class-settings"
-                        @onclick="() => m_ShowClassSettings = !m_ShowClassSettings">@Text["SYS_SETTINGS"]</button>
-            </div>
-            <div id="prediction-class-settings" class="class-settings">
-                @if (m_ShowClassSettings)
-                {
-                    <div class="class-tiers">
-                        @foreach (var group in m_ViewModel.Setup.PredictionClassGroups)
-                        {
-                            <fieldset>
-                                <legend>@group.Name</legend>
-                                @foreach (var job in group.Classes)
-                                {
-                                    var selected = m_ViewModel.IsPredictionClassSelected(job.Id);
-                                    var settings = m_ViewModel.GetPredictionSettings(job.Id);
-                                    var showSettings = selected && job.IsAvailable;
-                                    <div @key="job.Id" role="group" aria-label="@job.Name">
-                                        <label class="class-choice">
-                                            <input type="checkbox" disabled="@(!job.IsAvailable)"
-                                                   @bind:get="selected"
-                                                   @bind:set="(bool value) => m_ViewModel.SetPredictionClassSelected(job.Id, value)" />
-                                            @job.Name
-                                        </label>
-                                        @if (showSettings && m_ViewModel.GetPredictionSkillOptions(job.Id) is { Count: > 1 } skills)
-                                        {
-                                            <label class="class-setting">@Text["SYS_SKILL_BONUS"]
-                                                <select @bind:get="settings.SkillBonus"
-                                                        @bind:set="(GrowthSkillBonus? value) => m_ViewModel.SetPredictionSettings(job.Id, settings with { SkillBonus = value })">
-                                                    <option value="">@Text["SYS_USE_UNIT_SETTINGS"]</option>
-                                                    @foreach (var skill in skills)
-                                                    {
-                                                        <option value="@skill.Value">@skill.Name</option>
-                                                    }
-                                                </select>
-                                            </label>
-                                        }
-                                        @if (showSettings && m_ViewModel.GetPredictionAnimalOptions(job.Id) is { Count: > 1 } animals)
-                                        {
-                                            <div class="class-animal">
-                                                <label class="class-setting">@Text["SYS_ANIMAL"]
-                                                    <select @bind:get="settings.AnimalId ?? UseUnitAnimal"
-                                                            @bind:set="(string? value) => m_ViewModel.SetPredictionSettings(job.Id, settings with { AnimalId = value == UseUnitAnimal ? null : value })">
-                                                        <option value="@UseUnitAnimal">@Text["SYS_USE_UNIT_SETTINGS"]</option>
-                                                        @foreach (var animal in animals)
-                                                        {
-                                                            <option value="@animal.Id">@animal.Name</option>
-                                                        }
-                                                    </select>
-                                                </label>
-                                                @if (!string.IsNullOrEmpty(settings.AnimalId))
-                                                {
-                                                    <label class="class-setting">@Text["SYS_AFFECTION"]
-                                                        <select @bind:get="settings.Affection"
-                                                                @bind:set="(int value) => m_ViewModel.SetPredictionSettings(job.Id, settings with { Affection = value })">
-                                                            @foreach (var level in GrowthSetupViewModel.AffectionLevels)
-                                                            {
-                                                                <option value="@level">@level</option>
-                                                            }
-                                                        </select>
-                                                    </label>
-                                                }
-                                            </div>
-                                        }
-                                    </div>
-                                }
-                            </fieldset>
-                        }
-                    </div>
-                }
-            </div>
+            <PredictionClassSettings @key="m_ViewModel.Setup.UnitId" Model="m_ViewModel"
+                                     PanelId="prediction-class-settings" SettingsChanged="StateHasChanged" />
         </fieldset>
         @if (m_ViewModel.ErrorMessage is not null)
         {
             <p role="alert">@m_ViewModel.ErrorMessage</p>
         }
-        @if (m_SaveFailed)
-        {
-            <p role="alert">@Text["SYS_CSV_SAVE_ERROR"]</p>
-        }
-        <div class="prediction-actions">
-            <button type="submit">@Text["SYS_CALCULATE"]</button>
-            <div class="prediction-export">
-                <button type="button" class="secondary" disabled="@(!CanExport)" @onclick="CopyCsv">@Text["SYS_COPY"]</button>
-                <button type="button" class="secondary" disabled="@(!CanExport)" @onclick="SaveCsv">@Text["SYS_SAVE"]</button>
-            </div>
-        </div>
+        @ResultActions(ToolTab.Prediction, m_ViewModel.HasCalculated)
     </form>
 
     <h3>@Text["SYS_PREDICTION_RESULTS"]</h3>
@@ -195,26 +112,51 @@
         </table>
     </div>
 </section>
-<section id="seed-panel" role="tabpanel" aria-labelledby="seed-tab" hidden="@m_ShowPrediction">
+<section id="seed-panel" role="tabpanel" aria-labelledby="seed-tab" hidden="@(m_SelectedTab != ToolTab.Seed)">
     <SeedSearchView Model="m_Search" SeedAdopted="AdoptSeed" />
+</section>
+<section id="consecutive-panel" role="tabpanel" aria-labelledby="consecutive-tab" hidden="@(m_SelectedTab != ToolTab.Consecutive)">
+    <ConsecutiveLevelUpView Model="m_ViewModel" OnCalculate="CalculateConsecutive" SettingsChanged="StateHasChanged"
+                            SeedAdopted="AdoptSeed">
+        @ResultActions(ToolTab.Consecutive, m_ViewModel.Consecutive.HasCalculated)
+    </ConsecutiveLevelUpView>
 </section>
 <div class="copy-toast" role="status" aria-atomic="true">@m_CopyNotice</div>
 
 @code {
-    private const string UseUnitAnimal = "__unit__";
+    private enum ToolTab { Seed, Prediction, Consecutive }
+    private static readonly (ToolTab Tab, string Id, string Title)[] m_Tabs =
+    [
+        (ToolTab.Seed, "seed", "SYS_SEARCH_TAB"),
+        (ToolTab.Prediction, "prediction", "SYS_PREDICTION_TAB"),
+        (ToolTab.Consecutive, "consecutive", "SYS_CONSECUTIVE_TAB")
+    ];
+    private readonly ElementReference[] m_TabButtons = new ElementReference[m_Tabs.Length];
     [CascadingParameter] public LocalizationCatalog Text { get; set; } = null!;
     private BrowserUnitSettingsStore m_Store = null!;
     private SeedSearchViewModel m_Search = null!;
     private MainViewModel m_ViewModel => m_Search.Settings;
-    private bool m_ShowPrediction;
-    private bool m_ShowClassSettings;
-    private ElementReference m_PredictionTab;
-    private ElementReference m_SeedTab;
+    private ToolTab m_SelectedTab;
     private IJSObjectReference? m_ExportModule;
-    private bool m_SaveFailed;
+    private ToolTab? m_FailedSaveTab;
     private string? m_CopyNotice;
     private CancellationTokenSource? m_CopyOperation;
-    private bool CanExport => m_ViewModel.HasCalculated && m_ExportModule is not null;
+
+    private RenderFragment ResultActions(ToolTab tab, bool hasCalculated) => @<div class="result-controls">
+        @if (m_FailedSaveTab == tab)
+        {
+            <p role="alert">@Text["SYS_CSV_SAVE_ERROR"]</p>
+        }
+        <div class="prediction-actions">
+            <button type="submit">@Text["SYS_CALCULATE"]</button>
+            <div class="prediction-export">
+                <button type="button" class="secondary" disabled="@(!hasCalculated || m_ExportModule is null)"
+                        @onclick="() => CopyCsv(tab)">@Text["SYS_COPY"]</button>
+                <button type="button" class="secondary" disabled="@(!hasCalculated || m_ExportModule is null)"
+                        @onclick="() => SaveCsv(tab)">@Text["SYS_SAVE"]</button>
+            </div>
+        </div>
+    </div>;
 
     protected override async Task OnInitializedAsync()
     {
@@ -228,16 +170,19 @@
 
     private void OnUnitSelected()
     {
-        m_ShowPrediction = m_ViewModel.GrowthSeed.Length > 0;
-        m_ShowClassSettings = false;
-        m_SaveFailed = false;
+        if (m_ViewModel.GrowthSeed.Length == 0)
+            m_SelectedTab = ToolTab.Seed;
+        else if (m_SelectedTab != ToolTab.Consecutive)
+            m_SelectedTab = ToolTab.Prediction;
+        m_FailedSaveTab = null;
     }
 
     private async Task AdoptSeed(uint seed)
     {
         m_ViewModel.AdoptGrowthSeed(seed);
-        m_ShowPrediction = true;
-        await m_PredictionTab.FocusAsync();
+        if (m_SelectedTab == ToolTab.Seed)
+            m_SelectedTab = ToolTab.Prediction;
+        await m_TabButtons[(int)m_SelectedTab].FocusAsync();
     }
 
     private void Refresh() => _ = InvokeAsync(StateHasChanged);
@@ -257,31 +202,39 @@
         switch (args.Key)
         {
             case "ArrowLeft":
+                m_SelectedTab = (ToolTab)(((int)m_SelectedTab + m_Tabs.Length - 1) % m_Tabs.Length);
+                break;
             case "ArrowRight":
-                m_ShowPrediction = !m_ShowPrediction;
+                m_SelectedTab = (ToolTab)(((int)m_SelectedTab + 1) % m_Tabs.Length);
                 break;
             case "Home":
-                m_ShowPrediction = false;
+                m_SelectedTab = ToolTab.Seed;
                 break;
             case "End":
-                m_ShowPrediction = true;
+                m_SelectedTab = ToolTab.Consecutive;
                 break;
             default:
                 return;
         }
 
-        await (m_ShowPrediction ? m_PredictionTab : m_SeedTab).FocusAsync();
+        await m_TabButtons[(int)m_SelectedTab].FocusAsync();
     }
 
     private void Calculate()
     {
-        m_SaveFailed = false;
+        m_FailedSaveTab = null;
         m_ViewModel.Calculate();
     }
 
-    private async Task CopyCsv()
+    private void CalculateConsecutive()
     {
-        m_SaveFailed = false;
+        m_FailedSaveTab = null;
+        m_ViewModel.Consecutive.Calculate();
+    }
+
+    private async Task CopyCsv(ToolTab tab)
+    {
+        m_FailedSaveTab = null;
         m_CopyOperation?.Cancel();
         using var operation = new CancellationTokenSource();
         m_CopyOperation = operation;
@@ -290,7 +243,7 @@
         try
         {
             using var source = DotNetObjectReference.Create(this);
-            detail = await m_ExportModule!.InvokeAsync<string?>("copyCsv", source,
+            detail = await m_ExportModule!.InvokeAsync<string?>("copyCsv", source, tab == ToolTab.Consecutive,
                 Text["SYS_CLIPBOARD_UNAVAILABLE"], Text["SYS_CLIPBOARD_DENIED"]);
         }
         catch (JSException error)
@@ -316,23 +269,25 @@
         }
     }
 
-    private async Task SaveCsv()
+    private async Task SaveCsv(ToolTab tab)
     {
-        m_SaveFailed = false;
+        m_FailedSaveTab = null;
         using var source = DotNetObjectReference.Create(this);
+        bool consecutive = tab == ToolTab.Consecutive;
+        var fileName = consecutive ? m_ViewModel.Consecutive.CsvFileName : m_ViewModel.PredictionCsvFileName;
         try
         {
-            await m_ExportModule!.InvokeVoidAsync("saveCsv", source, m_ViewModel.PredictionCsvFileName,
+            await m_ExportModule!.InvokeVoidAsync("saveCsv", source, consecutive, fileName,
                 Text["SYS_CSV_FILE"], Text["SYS_CSV_FILENAME"]);
         }
         catch (JSException)
         {
-            m_SaveFailed = true;
+            m_FailedSaveTab = tab;
         }
     }
 
     [JSInvokable]
-    public string CreatePredictionCsv() => m_ViewModel.CreatePredictionCsv();
+    public string CreateCsv(bool consecutive) => consecutive ? m_ViewModel.Consecutive.CreateCsv() : m_ViewModel.CreatePredictionCsv();
 
     private ValueTask<ItemsProviderResult<LevelUpRow>> GetRows(ItemsProviderRequest request)
     {

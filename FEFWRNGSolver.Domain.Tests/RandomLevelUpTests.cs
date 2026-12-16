@@ -28,6 +28,38 @@ public sealed class RandomLevelUpTests
 
         CollectionAssert.AreEqual(expectedGains.Select(digit => digit - '0').ToArray(), result.StatGains.ToArray());
         Assert.AreEqual(expectedNextGrowthSeed, result.NextGrowthSeed);
+        Assert.IsTrue(result.StatRolls.IsEmpty);
+
+        var recorded = RandomLevelUp.Calculate(growthSeed, rates, currentStats, statCaps, (byte)targetStatCount, recordRolls: true);
+        CollectionAssert.AreEqual(result.StatGains.ToArray(), recorded.StatGains.ToArray());
+        Assert.AreEqual(result.NextGrowthSeed, recorded.NextGrowthSeed);
+    }
+
+    [TestMethod]
+    public void RecordsOnlyTheLastSetBeforeMinimumGrowthIsApplied()
+    {
+        var retried = Roll(0, [30, 40, 50]);
+        CollectionAssert.AreEqual(new StatRoll[] { new(7), new(20), new(96) }, retried);
+        var supplemented = Roll(123456789, [1, 2, 3]);
+        CollectionAssert.AreEqual(new StatRoll[] { new(12), new(99, true), new(67, true) }, supplemented);
+
+        static StatRoll[] Roll(uint seed, short[] rates)
+        {
+            Array.Resize(ref rates, 9);
+            return RandomLevelUp.Calculate(seed, rates, new int[9], Enumerable.Repeat(99, 9).ToArray(), 2,
+                recordRolls: true).StatRolls.Take(3).ToArray();
+        }
+    }
+
+    [TestMethod]
+    public void SkippedStatsDoNotConsumeRollsAndEqualThresholdFails()
+    {
+        var result = RandomLevelUp.Calculate(1623, [0, 100, 50, 136, 200, 98, 0, 0, 0],
+            new int[9], [99, 99, 0, 99, 99, 99, 99, 99, 99], 1, recordRolls: true);
+        CollectionAssert.AreEqual(new byte?[] { null, null, null, 36, null, 97, null, null, null },
+            result.StatRolls.Select(roll => roll.Value).ToArray());
+        Assert.AreEqual(1, result.StatGains[3]);
+        Assert.AreEqual(1, result.StatGains[5]);
     }
 
     [DataTestMethod]

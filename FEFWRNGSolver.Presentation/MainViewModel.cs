@@ -26,6 +26,7 @@ public sealed class MainViewModel
     public string MaxAdvances { get; set; } = "100";
     public int MinGrowthCount { get; set; }
     public int MaxGrowthCount { get; set; } = 9;
+    public bool ShowGrowthRolls { get; set; }
     public bool ConsiderClassChanges
     {
         get => m_ConsiderClassChanges;
@@ -297,6 +298,7 @@ public sealed class MainViewModel
             rows.Add(new LevelUpRow(advances, currentSeed, gains, nextSeed)
             {
                 ClassId = classId,
+                RollsInInternalOrder = step.StatRolls,
                 MinimumExamPassRate = minimumExamPassRate
             });
         }
@@ -354,11 +356,28 @@ public sealed class MainViewModel
         return string.Concat(name.Select(c => c < ' ' || "<>:\"/\\|?*".Contains(c) ? '_' : c));
     }
 
+    public string GetPredictionStatText(LevelUpRow row, int index, bool padValues = true)
+    {
+        int width = padValues ? 2 : 0;
+        int gain = row.StatGains[index];
+        string gainText = gain.ToString("+0;−0;0").PadLeft(width);
+        if (!ShowGrowthRolls)
+            return gainText;
+
+        var roll = row.RollsInInternalOrder[GrowthRates[index].InternalIndex];
+        string rollText = roll.Value?.ToString().PadLeft(width)
+            ?? m_Text[gain > 0 ? "SYS_ROLL_GUARANTEED" : "SYS_ROLL_NONE"];
+        if (roll.IsSupplemented)
+            rollText = m_Text.Format("SYS_ROLL_SUPPLEMENTED", rollText);
+        return $"{gainText} ({rollText})";
+    }
+
     public string CreatePredictionCsv()
     {
         var csv = new StringBuilder();
         string[] cells = [m_Text["SYS_RNG_ADVANCES"], m_Text["SYS_JOB"], m_Text["SYS_GROWTH_SEED"], m_Text["SYS_EXAM"],
-            .. GrowthRates.Select(stat => stat.Name), m_Text["SYS_NEXT_GROWTH_SEED"]];
+            .. GrowthRates.Select(stat => ShowGrowthRolls ? m_Text.Format("SYS_ROLL_HEADER", stat.Name) : stat.Name),
+            m_Text["SYS_NEXT_GROWTH_SEED"]];
         AppendCsvRow(csv, cells);
         foreach (var row in Results)
         {
@@ -367,7 +386,7 @@ public sealed class MainViewModel
             cells[2] = row.GrowthSeed;
             cells[3] = m_Text.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate);
             for (int i = 0; i < row.StatGains.Length; i++)
-                cells[i + 4] = row.StatGains[i].ToString("+0;−0;0");
+                cells[i + 4] = GetPredictionStatText(row, i, padValues: false);
             cells[^1] = row.NextGrowthSeed;
             AppendCsvRow(csv, cells);
         }
@@ -486,4 +505,5 @@ public sealed record LevelUpRow(int Advances, string GrowthSeed, ImmutableArray<
 {
     public string ClassId { get; init; } = "";
     public int MinimumExamPassRate { get; init; }
+    internal ImmutableArray<StatRoll> RollsInInternalOrder { get; init; } = [];
 }

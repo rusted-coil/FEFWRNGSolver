@@ -2,7 +2,13 @@ using System.Collections.Immutable;
 
 namespace FEFWRNGSolver.Domain;
 
-public readonly record struct RandomLevelUpResult(ImmutableArray<int> StatGains, uint NextGrowthSeed);
+/// <summary>端数の判定値（0～99、抽選なしはnull）と、最低保証による補完の有無。</summary>
+public readonly record struct StatRoll(byte? Value, bool IsSupplemented = false);
+
+public readonly record struct RandomLevelUpResult(ImmutableArray<int> StatGains, uint NextGrowthSeed)
+{
+    public ImmutableArray<StatRoll> StatRolls { get; init; } = [];
+}
 
 public static class RandomLevelUp
 {
@@ -17,8 +23,9 @@ public static class RandomLevelUp
     /// <param name="currentStats">同じ順序でのレベルアップ前の能力値。</param>
     /// <param name="statCaps">同じ順序での各能力の上限値。上限に達した能力は抽選対象外です。</param>
     /// <param name="targetStatCount">上昇を保証する能力の種類数。人物データがない場合は0です。</param>
+    /// <param name="recordRolls">最終セットの判定乱数を内部番号順で記録します。</param>
     public static RandomLevelUpResult Calculate(uint growthSeed, ReadOnlySpan<short> effectiveGrowthRates,
-        ReadOnlySpan<int> currentStats, ReadOnlySpan<int> statCaps, byte targetStatCount)
+        ReadOnlySpan<int> currentStats, ReadOnlySpan<int> statCaps, byte targetStatCount, bool recordRolls = false)
     {
         if (effectiveGrowthRates.Length != StatCount)
             throw new ArgumentException("実効成長率を9個指定してください。", nameof(effectiveGrowthRates));
@@ -32,13 +39,15 @@ public static class RandomLevelUp
             eligibleRates[i] = currentStats[i] < statCaps[i] ? Math.Max((short)0, effectiveGrowthRates[i]) : (short)0;
 
         var roll = new GrowthRoll(eligibleRates, targetStatCount);
-        int bonusMask = roll.RollBonusMask(growthSeed, out uint nextGrowthSeed);
+        Span<StatRoll> rolls = recordRolls ? stackalloc StatRoll[StatCount] : default;
+        rolls.Clear();
+        int bonusMask = roll.RollBonusMask(growthSeed, out uint nextGrowthSeed, rolls);
         Span<int> gains = stackalloc int[StatCount];
         for (int i = 0; i < StatCount; i++)
         {
             int gain = eligibleRates[i] / 100 + ((bonusMask >> i) & 1);
             gains[i] = gain == 0 ? 0 : (int)Math.Min(gain, (long)statCaps[i] - currentStats[i]);
         }
-        return new RandomLevelUpResult([.. gains], nextGrowthSeed);
+        return new RandomLevelUpResult([.. gains], nextGrowthSeed) { StatRolls = [.. rolls] };
     }
 }

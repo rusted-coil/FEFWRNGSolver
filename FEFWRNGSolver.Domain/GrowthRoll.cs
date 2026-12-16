@@ -6,7 +6,10 @@ namespace FEFWRNGSolver.Domain;
 /// <summary>上限到達済みの能力を除いた、1レベル分の抽選条件。</summary>
 internal struct GrowthRoll
 {
-    private readonly record struct Draw(int Bit, uint Threshold, int Weight);
+    private readonly record struct Draw(int Bit, uint Threshold, int Weight)
+    {
+        public int StatIndex => BitOperations.TrailingZeroCount(Bit);
+    }
 
     [InlineArray(9)]
     private struct DrawBuffer
@@ -50,7 +53,7 @@ internal struct GrowthRoll
         BitOperations.PopCount((uint)(m_GuaranteedMask | bonusMask)) >= m_Target;
 
     // 確定分（成長率 / 100）にさらに1が加わった能力をビットで返す。
-    public readonly int RollBonusMask(uint seed, out uint nextSeed)
+    public readonly int RollBonusMask(uint seed, out uint nextSeed, Span<StatRoll> rolls = default)
     {
         var random = new GrowthRandom(seed);
         var seedUpdate = random;
@@ -63,8 +66,12 @@ internal struct GrowthRoll
             for (int i = 0; i < m_DrawCount; i++)
             {
                 ref readonly var draw = ref m_Draws[i];
-                if (random.Next31() % 1_000_000 < draw.Threshold)
+                uint value = random.Next31() % 1_000_000;
+                if (value < draw.Threshold)
                     bonusMask |= draw.Bit;
+                // 引き直すたびに上書きし、採用されたセットの判定値だけを残す。
+                if (!rolls.IsEmpty)
+                    rolls[draw.StatIndex] = new((byte)(value / 10_000));
             }
             grown = BitOperations.PopCount((uint)(m_GuaranteedMask | bonusMask));
             if (grown >= Math.Max(1, m_Target))
@@ -87,6 +94,8 @@ internal struct GrowthRoll
                 if (ticket < draw.Weight)
                 {
                     bonusMask |= draw.Bit;
+                    if (!rolls.IsEmpty)
+                        rolls[draw.StatIndex] = rolls[draw.StatIndex] with { IsSupplemented = true };
                     grown++;
                     break;
                 }

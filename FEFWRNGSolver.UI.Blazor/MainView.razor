@@ -69,7 +69,14 @@
         @ResultActions(ToolTab.Prediction, m_ViewModel.HasCalculated)
     </form>
 
-    <h3>@Text["SYS_PREDICTION_RESULTS"]</h3>
+    <div class="prediction-heading">
+        <h3>@Text["SYS_PREDICTION_RESULTS"]</h3>
+        <label title="@Text["SYS_GROWTH_ROLLS_TOOLTIP"]">
+            <input type="checkbox" @bind="m_ViewModel.ShowGrowthRolls" aria-describedby="growth-rolls-guide" />
+            @Text["SYS_SHOW_GROWTH_ROLLS"]
+        </label>
+    </div>
+    <small id="growth-rolls-guide" hidden="@(!m_ViewModel.ShowGrowthRolls)">@Text["SYS_GROWTH_ROLLS_TOOLTIP"]</small>
     <div class="table-scroll" @key="m_ViewModel.Results" tabindex="0" role="region" aria-label="@Text["SYS_PREDICTION_RESULTS_REGION"]">
         <table>
             <thead>
@@ -96,13 +103,13 @@
                 {
                     <Virtualize TItem="LevelUpRow" ItemsProvider="GetRows" Context="row" ItemSize="40" SpacerElement="tr">
                         <tr @key="(row.Advances, row.ClassId)">
-                            <td>@row.Advances</td>
+                            <td class="prediction-number">@row.Advances</td>
                             <td>@Text.Job(row.ClassId)</td>
                             <SeedCell Seed="@row.GrowthSeed" SeedAdopted="AdoptSeed" />
-                            <td>@Text.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate)</td>
-                            @foreach (var gain in row.StatGains)
+                            <td class="prediction-number">@Text.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate)</td>
+                            @for (int i = 0; i < row.StatGains.Length; i++)
                             {
-                                <td class="@(gain > 0 ? "gain" : null)">@gain.ToString("+0;−0;0")</td>
+                                <td class="prediction-stat @(row.StatGains[i] > 0 ? "gain" : null)">@m_ViewModel.GetPredictionStatText(row, i)</td>
                             }
                             <SeedCell Seed="@row.NextGrowthSeed" SeedAdopted="AdoptSeed" />
                         </tr>

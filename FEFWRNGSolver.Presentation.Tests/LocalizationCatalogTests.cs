@@ -174,6 +174,34 @@ public sealed class LocalizationCatalogTests
         Assert.IsTrue(csv.EndOfData);
     }
 
+    [TestMethod]
+    public async Task LocalizesGuaranteedGainsAndSupplementedRollsAfterCalculation()
+    {
+        var catalog = await LoadBundledCatalog("jp");
+        var model = new MainViewModel(new TestStore(), catalog)
+            { GrowthSeed = "00000000", MaxAdvances = "0", ShowGrowthRolls = true };
+        model.GrowthRates[0].Rate = "100";
+        model.GrowthRates[1].Rate = "1";
+        model.GrowthRates[2].Rate = "2";
+        model.GrowthRates[3].Rate = "50";
+        model.GrowthRates[3].Condition = StatGrowthCondition.Capped;
+        model.GrowthRates[2].Condition = StatGrowthCondition.MustGrow;
+        Assert.IsTrue(model.Calculate(), model.ErrorMessage);
+        var row = model.Results.Single();
+        Assert.AreEqual("+1 (確)", model.GetPredictionStatText(row, 0));
+        Assert.AreEqual(" 0 (38)", model.GetPredictionStatText(row, 1));
+        Assert.AreEqual("+1 (54※)", model.GetPredictionStatText(row, 2));
+        Assert.AreEqual(" 0 (－)", model.GetPredictionStatText(row, 3));
+        Assert.AreEqual(" 0 (－)", model.GetPredictionStatText(row, 4));
+
+        catalog.Select("en");
+        Assert.AreEqual("+1 (Auto)", model.GetPredictionStatText(row, 0));
+        Assert.AreEqual("+1 (54*)", model.GetPredictionStatText(row, 2));
+        var csv = model.CreatePredictionCsv();
+        StringAssert.Contains(csv, ",HP (gain and roll),");
+        StringAssert.Contains(csv, ",+1 (Auto),0 (38),+1 (54*),");
+    }
+
     private static Task<LocalizationCatalog> LoadBundledCatalog(string code) =>
         LocalizationCatalog.LoadAsync(path => Task.FromResult<string?>(
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "languages", path))), code, []);

@@ -6,6 +6,7 @@ namespace FEFWRNGSolver.App;
 public readonly record struct LevelUpStep(uint GrowthSeed, ImmutableArray<int> StatGains, uint NextGrowthSeed)
 {
     public int MinimumExamPassRate => CertificationExam.GetMinimumPassRate(GrowthSeed);
+    public ImmutableArray<StatRoll> StatRolls { get; init; } = [];
 }
 
 public sealed record LevelUpTotalRow(int Advances, int MinimumExamPassRate, ImmutableArray<int> StatGains)
@@ -128,8 +129,10 @@ public static class LevelUpSimulation
             uint nextSeed = growthSeed;
             foreach (var (classId, rates) in classes)
             {
-                var result = RandomLevelUp.Calculate(growthSeed, rates.AsSpan(), currentStats, statCaps, targetStatCount);
-                yield return (maxAdvances - remaining, classId, new(growthSeed, result.StatGains, result.NextGrowthSeed));
+                var result = RandomLevelUp.Calculate(growthSeed, rates.AsSpan(), currentStats, statCaps, targetStatCount,
+                    recordRolls: !carryStatGains);
+                yield return (maxAdvances - remaining, classId,
+                    new(growthSeed, result.StatGains, result.NextGrowthSeed) { StatRolls = result.StatRolls });
                 nextSeed = result.NextGrowthSeed;
                 if (carryStatGains)
                 {

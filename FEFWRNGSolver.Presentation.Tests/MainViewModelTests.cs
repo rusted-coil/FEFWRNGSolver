@@ -131,6 +131,9 @@ public sealed class MainViewModelTests
         Assert.AreEqual(first.NextGrowthSeed, second.GrowthSeed);
         Assert.AreEqual(69, second.MinimumExamPassRate);
         CollectionAssert.AreEqual(new[] { 0, 2, 4, 6, 8, 10, 12, 15, 17 }, second.StatGains.ToArray());
+        Assert.AreEqual(" 0", model.GetPredictionStatText(second, 0));
+        Assert.AreEqual("+1", model.GetPredictionStatText(first, 0));
+        Assert.AreEqual("+10", model.GetPredictionStatText(second, 5));
         Assert.AreEqual("411249A3", second.NextGrowthSeed);
     }
 
@@ -273,6 +276,33 @@ public sealed class MainViewModelTests
         model.GrowthRates[2].Condition = StatGrowthCondition.MustGrow;
         Assert.IsTrue(model.Calculate(), model.ErrorMessage);
         Assert.AreEqual(header, model.CreatePredictionCsv().TrimEnd('\r', '\n'));
+    }
+
+    [TestMethod]
+    public void ShowsGainsAndRollsInFilteredPredictionsAndCsvWithoutRecalculating()
+    {
+        var model = CreateModel("150", "50", "50", "50", "50", "50", "50", "50", "50");
+        model.MaxAdvances = "1";
+        model.MinGrowthCount = 5;
+        model.GrowthRates[1].Condition = StatGrowthCondition.MustNotGrow;
+        Assert.IsFalse(model.ShowGrowthRolls);
+        Assert.IsTrue(model.Calculate(), model.ErrorMessage);
+        var results = model.Results;
+        var row = results.Single();
+        var gainsCsv = model.CreatePredictionCsv();
+        Assert.AreEqual("+2", model.GetPredictionStatText(row, 0));
+
+        model.GrowthRates[0].Rate = "0";
+        model.ShowGrowthRolls = true;
+        Assert.AreSame(results, model.Results);
+        string[] cells = ["+2 ( 6)", " 0 (61)", "+1 (23)", "+1 (28)", " 0 (64)", "+1 ( 5)", " 0 (64)", "+1 (20)", " 0 (77)"];
+        CollectionAssert.AreEqual(cells, Enumerable.Range(0, 9).Select(i => model.GetPredictionStatText(row, i)).ToArray());
+        var csv = model.CreatePredictionCsv();
+        StringAssert.Contains(csv, "HP（上昇量と乱数）,力（上昇量と乱数）");
+        StringAssert.Contains(csv, "0,,075BCD15,62%,+2 (6),0 (61),+1 (23),+1 (28),0 (64),+1 (5),0 (64),+1 (20),0 (77),110D0CBC");
+
+        model.ShowGrowthRolls = false;
+        Assert.AreEqual(gainsCsv, model.CreatePredictionCsv());
     }
 
     private static MainViewModel CreateModel(params string[] rates)

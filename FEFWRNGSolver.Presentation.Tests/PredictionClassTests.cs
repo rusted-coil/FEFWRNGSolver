@@ -168,6 +168,7 @@ public sealed class PredictionClassTests
         else
             Assert.AreEqual(26 * classIds.Length, expected.Count);
         Assert.AreEqual(expected.Count, model.Results.Count);
+        model.ShowGrowthRolls = true;
         foreach (var (reference, actual) in expected.OrderBy(row => row.Advances).Zip(model.Results))
         {
             Assert.AreEqual(reference.Advances, actual.Advances);
@@ -176,6 +177,8 @@ public sealed class PredictionClassTests
             Assert.AreEqual(reference.MinimumExamPassRate, actual.MinimumExamPassRate);
             Assert.AreEqual(reference.NextGrowthSeed, actual.NextGrowthSeed);
             CollectionAssert.AreEqual(reference.StatGains.ToArray(), actual.StatGains.ToArray());
+            for (int i = 0; i < reference.StatGains.Length; i++)
+                Assert.AreEqual(model.GetPredictionStatText(reference, i), model.GetPredictionStatText(actual, i));
         }
         Assert.AreEqual(charioteer, model.Setup.ClassId);
         Assert.AreEqual("汗血馬", model.Setup.AnimalId);

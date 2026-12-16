@@ -56,8 +56,8 @@ input, select { width: 100%; padding: .45rem .6rem; border: 1px solid #8b9d97; c
 .growth-count input { width: 3rem; min-width: 0; padding-inline: .25rem; }
 .class-change-controls { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; }
 .class-change-controls button { padding: .35rem .85rem; }
-.class-change-controls label, .class-choice { display: flex; align-items: center; gap: .4rem; }
-.class-change-controls input, .class-tiers input { width: auto; margin: 0; accent-color: #1a6858; }
+.class-change-controls label, .class-choice, .prediction-heading label { display: flex; align-items: center; gap: .4rem; }
+.class-change-controls input, .class-tiers input, .prediction-heading input { width: auto; margin: 0; accent-color: #1a6858; }
 .class-settings { overflow-x: auto; }
 .class-tiers { display: grid; grid-template-columns: repeat(5, minmax(max-content, 1fr)); gap: 1rem; padding: .25rem .25rem 1rem; }
 .class-tiers fieldset { margin: 0; }
@@ -108,6 +108,12 @@ button:disabled { cursor: default; opacity: .55; }
 .observation-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .6rem; }
 .search-progress progress { width: 100%; accent-color: #1a6858; }
 .table-scroll { overflow: auto; max-height: 65vh; }
+.prediction-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; margin: 2rem 0 .75rem; }
+.prediction-heading h3 { margin: 0; }
+#growth-rolls-guide { display: none; }
+@media (hover: none) {
+    #growth-rolls-guide:not([hidden]) { display: block; margin-bottom: .75rem; color: #455953; }
+}
 .prediction-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .prediction-settings + .class-options { margin-top: 1rem; }
 .prediction-export { display: flex; gap: .5rem; margin-inline-start: auto; }
@@ -123,7 +129,10 @@ th.sortable-column { padding: 0; }
 .sortable-column button:hover { background: #d4e3dc; }
 th[title] { cursor: help; }
 th, td { height: 40px; padding: 0 .55rem; border-bottom: 1px solid #e0e7e3; }
-.seed { font-family: Consolas, monospace; letter-spacing: .04em; }
+.seed, .prediction-number, .prediction-stat { font-family: Consolas, monospace; }
+.prediction-stat { white-space: pre; text-align: left; }
+.prediction-stat.gain { background-color: #fff6c7; }
+.seed { letter-spacing: .04em; }
 .seed-menu {
     position: fixed;
     left: clamp(0px, var(--menu-x), calc(100% - 12rem));

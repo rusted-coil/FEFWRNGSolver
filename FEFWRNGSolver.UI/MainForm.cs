@@ -6,6 +6,8 @@ namespace FEFWRNGSolver.UI;
 
 public sealed partial class MainForm : Form
 {
+    private const int FirstPredictionStatColumn = 4;
+    private const int PredictionStatWidth = 42;
     private readonly WindowText m_Text;
     private readonly MainViewModel m_ViewModel;
     private readonly ToolTip m_CopyToast;
@@ -81,21 +83,24 @@ public sealed partial class MainForm : Form
             RefreshPredictionResults();
         };
         m_ExportActions = CreateExportActions(m_ViewModel.CreatePredictionCsv, () => m_ViewModel.PredictionCsvFileName);
-        layout.Controls.Add(CreateResultActions(calculate, m_Error, m_ExportActions), 0, 2);
         var (calculateConsecutive, refreshConsecutive, consecutiveNextSeed) = ConfigureConsecutiveTab(consecutive, seedInput);
         tabs.SelectedIndexChanged += (_, _) => AcceptButton = tabs.SelectedTab == prediction ? calculate
             : tabs.SelectedTab == consecutive ? calculateConsecutive : null;
 
+        var numberFont = new Font("Consolas", m_Results.Font.SizeInPoints);
+        m_Results.DefaultCellStyle.Font = numberFont;
+        m_Results.Disposed += (_, _) => numberFont.Dispose();
         AddResultColumn(m_Results, () => catalog["SYS_RNG_ADVANCES"], 68);
         AddClassColumn(m_Results);
         var growthSeedColumn = AddResultColumn(m_Results, () => catalog["SYS_GROWTH_SEED"], 110);
         AddExamColumn(m_Results);
         foreach (var stat in m_ViewModel.GrowthRates)
-            AddResultColumn(m_Results, () => stat.Name, 42).DefaultCellStyle.Format = "+0;-0;0";
+            AddResultColumn(m_Results, () => stat.Name, PredictionStatWidth);
         var nextSeedColumn = AddResultColumn(m_Results, () => catalog["SYS_NEXT_GROWTH_SEED"], 110);
         BindSeedMenu(growthSeedColumn, nextSeedColumn);
         BindSeedMenu(consecutiveNextSeed);
         m_Results.CellValueNeeded += OnResultCellValueNeeded;
+        layout.Controls.Add(CreateResultActions(calculate, m_Error, m_ExportActions, CreateGrowthRollOption(numberFont)), 0, 2);
         layout.Controls.Add(m_Results, 0, 3);
         m_Text.Bind(RefreshPredictionResults);
 
@@ -285,9 +290,59 @@ public sealed partial class MainForm : Form
         return layout;
     }
 
-    private TableLayoutPanel CreateResultActions(Button calculate, Label error, FlowLayoutPanel exportActions)
+    private CheckBox CreateGrowthRollOption(Font numberFont)
     {
-        var actions = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 3, RowCount = 1 };
+        var showRolls = new CheckBox { AutoSize = true, Anchor = AnchorStyles.Left, Checked = m_ViewModel.ShowGrowthRolls };
+        m_Text.Bind(() => showRolls.Text = m_Text.Catalog["SYS_SHOW_GROWTH_ROLLS"]);
+        m_Text.BindToolTip(showRolls, "SYS_GROWTH_ROLLS_TOOLTIP");
+        var gainFont = new Font(numberFont, FontStyle.Bold);
+        m_Results.Disposed += (_, _) => gainFont.Dispose();
+        m_Text.Bind(UpdateStatWidths);
+        showRolls.CheckedChanged += (_, _) =>
+        {
+            m_ViewModel.ShowGrowthRolls = showRolls.Checked;
+            UpdateStatWidths();
+            m_Results.Invalidate();
+        };
+        m_Results.CellFormatting += (_, e) =>
+        {
+            int index = e.ColumnIndex - FirstPredictionStatColumn;
+            if (index >= 0 && index < m_ViewModel.GrowthRates.Count &&
+                e.RowIndex >= 0 && e.RowIndex < m_ViewModel.Results.Count &&
+                m_ViewModel.Results[e.RowIndex].StatGains[index] > 0 && e.CellStyle is { } style)
+            {
+                if (!SystemInformation.HighContrast)
+                {
+                    style.BackColor = Color.FromArgb(0xFF, 0xF6, 0xC7);
+                    if (showRolls.Checked)
+                        style.ForeColor = Color.FromArgb(0x12, 0x60, 0x47);
+                }
+                if (showRolls.Checked)
+                    style.Font = gainFont;
+            }
+        };
+        return showRolls;
+
+        void UpdateStatWidths()
+        {
+            int width = PredictionStatWidth;
+            if (showRolls.Checked)
+            {
+                var text = m_Text.Catalog;
+                string[] samples = ["+99 (99)", $"+99 ({text["SYS_ROLL_GUARANTEED"]})",
+                    $"+1 ({text.Format("SYS_ROLL_SUPPLEMENTED", 99)})", $" 0 ({text["SYS_ROLL_NONE"]})"];
+                width = Math.Max(width, samples.Max(sample => TextRenderer.MeasureText(sample, gainFont).Width) + 4);
+            }
+            for (int i = 0; i < m_ViewModel.GrowthRates.Count; i++)
+                m_Results.Columns[FirstPredictionStatColumn + i].MinimumWidth = width;
+        }
+    }
+
+    private TableLayoutPanel CreateResultActions(Button calculate, Label error, FlowLayoutPanel exportActions,
+        CheckBox? displayOption = null)
+    {
+        var actions = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 4, RowCount = 1 };
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -296,8 +351,10 @@ public sealed partial class MainForm : Form
         m_Text.Bind(() => calculate.Text = m_Text.Catalog["SYS_CALCULATE"]);
         error.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         actions.Controls.Add(calculate, 0, 0);
-        actions.Controls.Add(error, 1, 0);
-        actions.Controls.Add(exportActions, 2, 0);
+        if (displayOption is not null)
+            actions.Controls.Add(displayOption, 1, 0);
+        actions.Controls.Add(error, 2, 0);
+        actions.Controls.Add(exportActions, 3, 0);
         return actions;
     }
 
@@ -335,6 +392,7 @@ public sealed partial class MainForm : Form
     private void AddClassColumn(DataGridView grid, int? sortColumn = null)
     {
         var column = AddResultColumn(grid, () => m_Text.Catalog["SYS_JOB"], 110, sortColumn);
+        column.DefaultCellStyle.Font = grid.Font;
         m_Text.Bind(() => column.MinimumWidth = m_ViewModel.Setup.PredictionClassGroups
             .SelectMany(group => group.Classes)
             .Select(job => TextRenderer.MeasureText(job.Name, grid.Font).Width + 4)
@@ -346,7 +404,7 @@ public sealed partial class MainForm : Form
         var exam = AddResultColumn(grid, () => m_Text.Catalog["SYS_EXAM"], 42);
         exam.AutoSizeMode = DataGridViewAutoSizeColumnMode.ColumnHeader;
         m_Text.Bind(() => exam.MinimumWidth =
-            TextRenderer.MeasureText(m_Text.Catalog.Format("SYS_EXAM_MIN_PASS_RATE", 100), grid.Font).Width + 4);
+            TextRenderer.MeasureText(m_Text.Catalog.Format("SYS_EXAM_MIN_PASS_RATE", 100), grid.DefaultCellStyle.Font).Width + 4);
         m_Text.BindToolTip(exam, "SYS_EXAM_MIN_PASS_RATE_TOOLTIP");
     }
 
@@ -419,7 +477,7 @@ public sealed partial class MainForm : Form
             2 => row.GrowthSeed,
             3 => m_Text.Catalog.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate),
             var column when column == m_Results.ColumnCount - 1 => row.NextGrowthSeed,
-            _ => row.StatGains[e.ColumnIndex - 4]
+            _ => m_ViewModel.GetPredictionStatText(row, e.ColumnIndex - FirstPredictionStatColumn)
         };
     }
 }

@@ -31,7 +31,7 @@ Windows版のZIPには、本ツールの [LICENSE](../LICENSE) を入れます�
 
 Windows単一exeに組み込まれるランタイムには Microsoft .NET Library License が適用されます。第3条(a)(ii)に従い、同梱ランタイムについて、再配布者と外部エンドユーザーに同契約と同等以上の保護を与える条件への同意を求めます。配布ページからも利用前にその条件を読めるようにします。[Windows版 .NET のライセンス案内](https://github.com/dotnet/core/blob/main/license-information-windows.md)・[Microsoft .NET Library License 全文](https://dotnet.microsoft.com/dotnet_library_license.htm)
 
-Web版もブラウザーにコードを配信します。本ツールの LICENSE と、配信する WebAssembly ランタイムおよび Blazor などの依存パッケージのライセンス・第三者通知を、使用バージョンに合わせて公開します。[Blazor を含む ASP.NET Core の第三者通知（10.0.13）](https://github.com/dotnet/aspnetcore/blob/v10.0.13/THIRD-PARTY-NOTICES.txt)
+Web版もブラウザーにコードを配信します。本ツールの LICENSE と、配信する WebAssembly ランタイムおよび Blazor などの依存パッケージのライセンス・第三者通知を、使用バージョンに合わせて公開します。10.0.16 の第三者通知は [ランタイム](https://github.com/dotnet/runtime/blob/v10.0.16/THIRD-PARTY-NOTICES.TXT)・[Blazor](https://github.com/dotnet/aspnetcore/blob/v10.0.16/src/Components/THIRD-PARTY-NOTICES.txt)・[ASP.NET Core](https://github.com/dotnet/aspnetcore/blob/v10.0.16/THIRD-PARTY-NOTICES.txt) の原文を参照してください。
 
 ## GitHub Pages に公開する
 

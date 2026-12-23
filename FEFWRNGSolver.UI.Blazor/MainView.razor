@@ -78,9 +78,15 @@
     </div>
     <small id="growth-rolls-guide" hidden="@(!m_ViewModel.ShowGrowthRolls)">@Text["SYS_GROWTH_ROLLS_TOOLTIP"]</small>
     <div class="table-scroll" @key="m_ViewModel.Results" tabindex="0" role="region" aria-label="@Text["SYS_PREDICTION_RESULTS_REGION"]">
-        <table>
+        <table class="@(m_ViewModel.ShowGrowthRolls ? "with-rolls" : null)">
             <thead>
                 <tr>
+                    <th scope="col" class="compact-column prediction-check">
+                        <button type="button" role="checkbox" aria-label="@Text["SYS_PREDICTION_CHECK"]"
+                                aria-checked="@(m_ViewModel.PredictionCheckState switch { true => "true", false => "false", null => "mixed" })"
+                                disabled="@(m_ViewModel.Results.Count == 0)" @onclick="TogglePredictionChecks"
+                                @attributes="@(Tooltip.For(Text["SYS_PREDICTION_CHECK_TOOLTIP"]))"></button>
+                    </th>
                     <th scope="col">@Text["SYS_RNG_ADVANCES"]</th>
                     <th scope="col">@Text["SYS_JOB"]</th>
                     <th scope="col">@Text["SYS_GROWTH_SEED"]</th>
@@ -97,19 +103,27 @@
             <tbody>
                 @if (m_ViewModel.Results.Count == 0)
                 {
-                    <tr><td class="empty" colspan="14">@Text[m_ViewModel.HasCalculated ? "SYS_PREDICTION_NO_MATCHES" : "SYS_PREDICTION_EMPTY"]</td></tr>
+                    <tr><td class="empty" colspan="15">@Text[m_ViewModel.HasCalculated ? "SYS_PREDICTION_NO_MATCHES" : "SYS_PREDICTION_EMPTY"]</td></tr>
                 }
                 else
                 {
                     <Virtualize TItem="LevelUpRow" ItemsProvider="GetRows" Context="row" ItemSize="40" SpacerElement="tr">
-                        <tr @key="(row.Advances, row.ClassId)">
+                        @{ var isChecked = m_ViewModel.IsPredictionChecked(row); }
+                        <tr @key="(row.Advances, row.ClassId)" class="@(isChecked ? "checked-prediction" : null)">
+                            <td class="prediction-check">
+                                <label>
+                                    <input type="checkbox" @bind:get="isChecked"
+                                           @bind:set="(bool value) => m_ViewModel.SetPredictionChecked(row, value)"
+                                           aria-label="@Text.Format("SYS_CHECK_PREDICTION_ROW", row.Advances, Text.Job(row.ClassId))" />
+                                </label>
+                            </td>
                             <td class="prediction-number">@row.Advances</td>
                             <td>@Text.Job(row.ClassId)</td>
                             <SeedCell Seed="@row.GrowthSeed" SeedAdopted="AdoptSeed" />
                             <td class="prediction-number">@Text.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate)</td>
                             @for (int i = 0; i < row.StatGains.Length; i++)
                             {
-                                <td class="prediction-stat @(row.StatGains[i] > 0 ? "gain" : null)">@m_ViewModel.GetPredictionStatText(row, i)</td>
+                                <td class="prediction-stat @(row.StatGains[i] > 0 ? "gain" : null)">@m_ViewModel.GetPredictionStatText(row, i, stackRoll: m_ViewModel.ShowGrowthRolls)</td>
                             }
                             <SeedCell Seed="@row.NextGrowthSeed" SeedAdopted="AdoptSeed" />
                         </tr>
@@ -237,6 +251,12 @@
     {
         m_FailedSaveTab = null;
         m_ViewModel.Consecutive.Calculate();
+    }
+
+    private async Task TogglePredictionChecks()
+    {
+        if (await JavaScript.InvokeAsync<bool>("confirm", m_ViewModel.PredictionCheckConfirmation))
+            m_ViewModel.TogglePredictionChecks();
     }
 
     private async Task CopyCsv(ToolTab tab)

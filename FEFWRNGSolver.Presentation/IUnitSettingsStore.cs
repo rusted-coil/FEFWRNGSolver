@@ -7,11 +7,14 @@ namespace FEFWRNGSolver.Presentation;
 public sealed record PredictionClassSettings(GrowthSkillBonus? SkillBonus = null, string? AnimalId = null,
     int Affection = AnimalGrowthData.MaxAffection);
 
+public readonly record struct PredictionCheck(string GrowthSeed, string ClassId);
+
 public sealed record UnitSettings(string ClassId, string AnimalId, int Affection, GrowthSkillBonus SkillBonus, uint? GrowthSeed,
     bool IsPartThree = false)
 {
     public bool ConsiderClassChanges { get; init; }
     public ImmutableHashSet<string> PredictionClassIds { get; init; } = [];
+    public ImmutableHashSet<PredictionCheck> PredictionChecks { get; init; } = [];
     public ImmutableDictionary<string, PredictionClassSettings> PredictionSettings { get; init; } =
         ImmutableDictionary<string, PredictionClassSettings>.Empty;
 }

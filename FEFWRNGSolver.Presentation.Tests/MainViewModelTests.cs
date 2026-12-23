@@ -297,6 +297,7 @@ public sealed class MainViewModelTests
         Assert.AreSame(results, model.Results);
         string[] cells = ["+2 ( 6)", " 0 (61)", "+1 (23)", "+1 (28)", " 0 (64)", "+1 ( 5)", " 0 (64)", "+1 (20)", " 0 (77)"];
         CollectionAssert.AreEqual(cells, Enumerable.Range(0, 9).Select(i => model.GetPredictionStatText(row, i)).ToArray());
+        Assert.AreEqual("+2\n(6)", model.GetPredictionStatText(row, 0, stackRoll: true));
         var csv = model.CreatePredictionCsv();
         StringAssert.Contains(csv, "HP（上昇量と乱数）,力（上昇量と乱数）");
         StringAssert.Contains(csv, "0,,075BCD15,62%,+2 (6),0 (61),+1 (23),+1 (28),0 (64),+1 (5),0 (64),+1 (20),0 (77),110D0CBC");

@@ -6,20 +6,20 @@ namespace FEFWRNGSolver.UI;
 
 public sealed partial class MainForm : Form
 {
-    private const int FirstPredictionStatColumn = 4;
-    private const int PredictionStatWidth = 42;
+    private const int FirstPredictionStatColumn = 5;
+    private const int PredictionStatWidth = 40;
     private readonly WindowText m_Text;
     private readonly MainViewModel m_ViewModel;
     private readonly ToolTip m_CopyToast;
     private readonly Label m_Error = new() { AutoSize = true, ForeColor = SystemColors.WindowText };
     private readonly FlowLayoutPanel m_ExportActions;
+    private readonly CheckBox m_CheckHeader = new() { AutoCheck = false, CheckAlign = ContentAlignment.MiddleCenter };
     private readonly DataGridView m_Results = CreateResultGrid();
     private event Action? ClassComparisonChanged;
 
     private static DataGridView CreateResultGrid() => new()
     {
         Dock = DockStyle.Fill,
-        ReadOnly = true,
         VirtualMode = true,
         AllowUserToAddRows = false,
         AllowUserToDeleteRows = false,
@@ -90,9 +90,10 @@ public sealed partial class MainForm : Form
         var numberFont = new Font("Consolas", m_Results.Font.SizeInPoints);
         m_Results.DefaultCellStyle.Font = numberFont;
         m_Results.Disposed += (_, _) => numberFont.Dispose();
+        AddPredictionChecks();
         AddResultColumn(m_Results, () => catalog["SYS_RNG_ADVANCES"], 68);
         AddClassColumn(m_Results);
-        var growthSeedColumn = AddResultColumn(m_Results, () => catalog["SYS_GROWTH_SEED"], 110);
+        var growthSeedColumn = AddResultColumn(m_Results, () => catalog["SYS_GROWTH_SEED"], 90);
         AddExamColumn(m_Results);
         foreach (var stat in m_ViewModel.GrowthRates)
             AddResultColumn(m_Results, () => stat.Name, PredictionStatWidth);
@@ -290,6 +291,52 @@ public sealed partial class MainForm : Form
         return layout;
     }
 
+    private void AddPredictionChecks()
+    {
+        var column = new DataGridViewCheckBoxColumn
+        {
+            AutoSizeMode = DataGridViewAutoSizeColumnMode.None, Frozen = true,
+            Width = m_Results.LogicalToDeviceUnits(26), Resizable = DataGridViewTriState.False
+        };
+        m_Results.Columns.Add(column);
+        m_Text.Bind(() => m_CheckHeader.AccessibleName = m_Text.Catalog["SYS_PREDICTION_CHECK"]);
+        m_Text.BindToolTip(m_CheckHeader, "SYS_PREDICTION_CHECK_TOOLTIP");
+        m_Results.Controls.Add(m_CheckHeader);
+        m_Results.Layout += (_, _) => m_CheckHeader.Bounds = Rectangle.Inflate(
+            m_Results.GetCellDisplayRectangle(column.Index, -1, false), -1, -1);
+        m_Results.CurrentCellDirtyStateChanged += (_, _) =>
+        {
+            if (m_Results.IsCurrentCellDirty)
+                m_Results.CommitEdit(DataGridViewDataErrorContexts.Commit);
+        };
+        m_Results.CellValuePushed += (_, e) =>
+        {
+            if (e.ColumnIndex != column.Index || e.Value is not bool isChecked ||
+                e.RowIndex < 0 || e.RowIndex >= m_ViewModel.Results.Count)
+                return;
+            m_ViewModel.SetPredictionChecked(m_ViewModel.Results[e.RowIndex], isChecked);
+            RefreshPredictionChecks();
+        };
+        m_CheckHeader.Click += (_, _) =>
+        {
+            if (MessageBox.Show(this, m_ViewModel.PredictionCheckConfirmation, Text,
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK)
+                return;
+            m_ViewModel.TogglePredictionChecks();
+            RefreshPredictionChecks();
+        };
+    }
+
+    private void RefreshPredictionChecks()
+    {
+        m_CheckHeader.Enabled = m_ViewModel.Results.Count > 0;
+        m_CheckHeader.CheckState = m_ViewModel.PredictionCheckState switch
+        {
+            true => CheckState.Checked, false => CheckState.Unchecked, null => CheckState.Indeterminate
+        };
+        m_Results.Invalidate();
+    }
+
     private CheckBox CreateGrowthRollOption(Font numberFont)
     {
         var showRolls = new CheckBox { AutoSize = true, Anchor = AnchorStyles.Left, Checked = m_ViewModel.ShowGrowthRolls };
@@ -297,19 +344,31 @@ public sealed partial class MainForm : Form
         m_Text.BindToolTip(showRolls, "SYS_GROWTH_ROLLS_TOOLTIP");
         var gainFont = new Font(numberFont, FontStyle.Bold);
         m_Results.Disposed += (_, _) => gainFont.Dispose();
-        m_Text.Bind(UpdateStatWidths);
+        m_Results.RowHeightInfoNeeded += (_, e) =>
+            e.Height = showRolls.Checked ? gainFont.Height * 2 + 6 : m_Results.RowTemplate.Height;
         showRolls.CheckedChanged += (_, _) =>
         {
             m_ViewModel.ShowGrowthRolls = showRolls.Checked;
-            UpdateStatWidths();
+            if (m_Results.RowCount > 0)
+                m_Results.UpdateRowHeightInfo(0, true);
             m_Results.Invalidate();
         };
         m_Results.CellFormatting += (_, e) =>
         {
+            if (e.RowIndex < 0 || e.RowIndex >= m_ViewModel.Results.Count || e.CellStyle is not { } style)
+                return;
+            var row = m_ViewModel.Results[e.RowIndex];
+            if (!SystemInformation.HighContrast && m_ViewModel.IsPredictionChecked(row))
+                style.BackColor = Color.FromArgb(0xDE, 0xF2, 0xE9);
             int index = e.ColumnIndex - FirstPredictionStatColumn;
-            if (index >= 0 && index < m_ViewModel.GrowthRates.Count &&
-                e.RowIndex >= 0 && e.RowIndex < m_ViewModel.Results.Count &&
-                m_ViewModel.Results[e.RowIndex].StatGains[index] > 0 && e.CellStyle is { } style)
+            if (index < 0 || index >= row.StatGains.Length)
+                return;
+            if (showRolls.Checked)
+            {
+                style.WrapMode = DataGridViewTriState.True;
+                style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            }
+            if (row.StatGains[index] > 0)
             {
                 if (!SystemInformation.HighContrast)
                 {
@@ -322,20 +381,6 @@ public sealed partial class MainForm : Form
             }
         };
         return showRolls;
-
-        void UpdateStatWidths()
-        {
-            int width = PredictionStatWidth;
-            if (showRolls.Checked)
-            {
-                var text = m_Text.Catalog;
-                string[] samples = ["+99 (99)", $"+99 ({text["SYS_ROLL_GUARANTEED"]})",
-                    $"+1 ({text.Format("SYS_ROLL_SUPPLEMENTED", 99)})", $" 0 ({text["SYS_ROLL_NONE"]})"];
-                width = Math.Max(width, samples.Max(sample => TextRenderer.MeasureText(sample, gainFont).Width) + 4);
-            }
-            for (int i = 0; i < m_ViewModel.GrowthRates.Count; i++)
-                m_Results.Columns[FirstPredictionStatColumn + i].MinimumWidth = width;
-        }
     }
 
     private TableLayoutPanel CreateResultActions(Button calculate, Label error, FlowLayoutPanel exportActions,
@@ -380,7 +425,7 @@ public sealed partial class MainForm : Form
     {
         var column = new DataGridViewTextBoxColumn
         {
-            MinimumWidth = width, FillWeight = width,
+            MinimumWidth = width, FillWeight = width, ReadOnly = true,
             Tag = sortColumn,
             SortMode = sortColumn.HasValue ? DataGridViewColumnSortMode.Programmatic : DataGridViewColumnSortMode.NotSortable
         };
@@ -413,7 +458,7 @@ public sealed partial class MainForm : Form
         UpdatePredictionMessage();
         m_ExportActions.Enabled = m_ViewModel.HasCalculated;
         m_Results.RowCount = m_ViewModel.Results.Count;
-        m_Results.Invalidate();
+        RefreshPredictionChecks();
     }
 
     private void CopyCsv(Button copy, Func<string> createCsv)
@@ -472,12 +517,13 @@ public sealed partial class MainForm : Form
         var row = results[e.RowIndex];
         e.Value = e.ColumnIndex switch
         {
-            0 => row.Advances,
-            1 => m_Text.Catalog.Job(row.ClassId),
-            2 => row.GrowthSeed,
-            3 => m_Text.Catalog.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate),
+            0 => m_ViewModel.IsPredictionChecked(row),
+            1 => row.Advances,
+            2 => m_Text.Catalog.Job(row.ClassId),
+            3 => row.GrowthSeed,
+            4 => m_Text.Catalog.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate),
             var column when column == m_Results.ColumnCount - 1 => row.NextGrowthSeed,
-            _ => m_ViewModel.GetPredictionStatText(row, e.ColumnIndex - FirstPredictionStatColumn)
+            _ => m_ViewModel.GetPredictionStatText(row, e.ColumnIndex - FirstPredictionStatColumn, stackRoll: m_ViewModel.ShowGrowthRolls)
         };
     }
 }

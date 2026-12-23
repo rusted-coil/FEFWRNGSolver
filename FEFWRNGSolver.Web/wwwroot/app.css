@@ -110,6 +110,16 @@ button:disabled { cursor: default; opacity: .55; }
 .table-scroll { overflow: auto; max-height: 65vh; }
 .prediction-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; margin: 2rem 0 .75rem; }
 .prediction-heading h3 { margin: 0; }
+.prediction-check { padding: 0; }
+.prediction-check label, .prediction-check button { display: grid; height: 100%; min-width: 2.25rem; place-items: center; cursor: pointer; }
+.prediction-check button { width: 100%; padding: 0; background: transparent; }
+.prediction-check button:hover { background: #d4e3dc; }
+.prediction-check button::before { content: ""; width: 1.05rem; height: 1.05rem; box-sizing: border-box; line-height: 1;
+    background: white; border: 1px solid #667972; border-radius: 3px; }
+.prediction-check button[aria-checked="true"]::before { content: "✓"; background: #1a6858; }
+.prediction-check button[aria-checked="mixed"]::before { content: "−"; background: #1a6858; }
+.prediction-check input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: #1a6858; cursor: pointer; }
+.checked-prediction { background: #def2e9; }
 #growth-rolls-guide { display: none; }
 @media (hover: none) {
     #growth-rolls-guide:not([hidden]) { display: block; margin-bottom: .75rem; color: #455953; }
@@ -131,6 +141,7 @@ th[title] { cursor: help; }
 th, td { height: 40px; padding: 0 .55rem; border-bottom: 1px solid #e0e7e3; }
 .seed, .prediction-number, .prediction-stat { font-family: Consolas, monospace; }
 .prediction-stat { white-space: pre; text-align: left; }
+.with-rolls .prediction-stat { padding-inline: .2rem; text-align: center; font-size: .875rem; line-height: 1.2; }
 .prediction-stat.gain { background-color: #fff6c7; }
 .seed { letter-spacing: .04em; }
 .seed-menu {

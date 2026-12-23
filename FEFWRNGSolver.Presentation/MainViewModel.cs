@@ -15,6 +15,7 @@ public sealed class MainViewModel
     private bool m_IsPartThree;
     private bool m_ConsiderClassChanges;
     private ImmutableHashSet<string> m_PredictionClassIds = [];
+    private ImmutableHashSet<PredictionCheck> m_PredictionChecks = [];
     private static readonly PredictionClassSettings m_InheritedSettings = new();
     private ImmutableDictionary<string, PredictionClassSettings> m_PredictionSettings =
         ImmutableDictionary<string, PredictionClassSettings>.Empty;
@@ -165,6 +166,40 @@ public sealed class MainViewModel
     public IReadOnlyList<LevelUpRow> Results { get; private set; } = [];
     public event Action? UnitSelected;
 
+    // null は今回の計算結果の一部だけがチェックされている状態。
+    public bool? PredictionCheckState { get; private set; } = false;
+    public string PredictionCheckConfirmation => m_Text.Format(PredictionCheckState == true
+        ? "SYS_CONFIRM_UNCHECK_PREDICTIONS" : "SYS_CONFIRM_CHECK_PREDICTIONS", Results.Count);
+    public bool IsPredictionChecked(LevelUpRow row) => m_PredictionChecks.Contains(row.CheckKey);
+
+    private void UpdatePredictionCheckState()
+    {
+        if (m_PredictionChecks.IsEmpty || !Results.Any(IsPredictionChecked))
+            PredictionCheckState = false;
+        else
+            PredictionCheckState = Results.All(IsPredictionChecked) ? true : null;
+    }
+
+    public void SetPredictionChecked(LevelUpRow row, bool isChecked)
+    {
+        if (isChecked == IsPredictionChecked(row))
+            return;
+        m_PredictionChecks = isChecked ? m_PredictionChecks.Add(row.CheckKey) : m_PredictionChecks.Remove(row.CheckKey);
+        UpdatePredictionCheckState();
+        SaveSettings();
+    }
+
+    public void TogglePredictionChecks()
+    {
+        if (Results.Count == 0)
+            return;
+        var keys = Results.Select(row => row.CheckKey);
+        bool check = PredictionCheckState != true;
+        m_PredictionChecks = check ? m_PredictionChecks.Union(keys) : m_PredictionChecks.Except(keys);
+        PredictionCheckState = check;
+        SaveSettings();
+    }
+
     public IReadOnlyList<GrowthRateInput> GrowthRates { get; }
 
     public MainViewModel() : this(new MemoryUnitSettingsStore()) { }
@@ -196,6 +231,7 @@ public sealed class MainViewModel
         Setup.RestoreSelection(settings);
         m_ConsiderClassChanges = settings?.ConsiderClassChanges == true;
         m_PredictionClassIds = settings?.PredictionClassIds?.Intersect(Setup.Classes.Select(job => job.Id)) ?? [];
+        m_PredictionChecks = settings?.PredictionChecks ?? [];
         m_PredictionSettings = m_PredictionSettings.Clear();
         if (settings?.PredictionSettings is { } saved)
             foreach (var (classId, prediction) in saved)
@@ -225,6 +261,7 @@ public sealed class MainViewModel
         {
             ConsiderClassChanges = ConsiderClassChanges,
             PredictionClassIds = m_PredictionClassIds,
+            PredictionChecks = m_PredictionChecks,
             PredictionSettings = m_PredictionSettings
         });
     }
@@ -240,6 +277,7 @@ public sealed class MainViewModel
     {
         m_PredictionSource = null;
         Results = [];
+        PredictionCheckState = false;
         m_Error = null;
         Consecutive.Clear();
     }
@@ -303,6 +341,7 @@ public sealed class MainViewModel
             });
         }
         Results = rows.AsReadOnly();
+        UpdatePredictionCheckState();
         m_PredictionSource = (seed.ToString("X8"), Setup.ClassId);
         m_Error = null;
         return true;
@@ -356,9 +395,9 @@ public sealed class MainViewModel
         return string.Concat(name.Select(c => c < ' ' || "<>:\"/\\|?*".Contains(c) ? '_' : c));
     }
 
-    public string GetPredictionStatText(LevelUpRow row, int index, bool padValues = true)
+    public string GetPredictionStatText(LevelUpRow row, int index, bool padValues = true, bool stackRoll = false)
     {
-        int width = padValues ? 2 : 0;
+        int width = padValues && !stackRoll ? 2 : 0;
         int gain = row.StatGains[index];
         string gainText = gain.ToString("+0;−0;0").PadLeft(width);
         if (!ShowGrowthRolls)
@@ -369,7 +408,7 @@ public sealed class MainViewModel
             ?? m_Text[gain > 0 ? "SYS_ROLL_GUARANTEED" : "SYS_ROLL_NONE"];
         if (roll.IsSupplemented)
             rollText = m_Text.Format("SYS_ROLL_SUPPLEMENTED", rollText);
-        return $"{gainText} ({rollText})";
+        return stackRoll ? $"{gainText}\n({rollText})" : $"{gainText} ({rollText})";
     }
 
     public string CreatePredictionCsv()
@@ -504,6 +543,7 @@ public sealed class GrowthRateInput
 public sealed record LevelUpRow(int Advances, string GrowthSeed, ImmutableArray<int> StatGains, string NextGrowthSeed)
 {
     public string ClassId { get; init; } = "";
+    internal PredictionCheck CheckKey => new(GrowthSeed, ClassId);
     public int MinimumExamPassRate { get; init; }
     internal ImmutableArray<StatRoll> RollsInInternalOrder { get; init; } = [];
 }

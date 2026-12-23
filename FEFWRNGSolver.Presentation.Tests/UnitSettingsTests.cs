@@ -145,6 +145,63 @@ public sealed class UnitSettingsTests
     }
 
     [TestMethod]
+    public void RestoresChecksByRowSeedAndClassAfterAdvancingTheStartingSeed()
+    {
+        var store = new JsonStore();
+        var model = new MainViewModel(store) { MaxAdvances = "2" };
+        model.Setup.UnitId = Female;
+        model.ConsiderClassChanges = true;
+        model.SetPredictionClassSelected("JID_兵士", true);
+        model.SetPredictionClassSelected("JID_天翼兵", true);
+        model.GrowthSeed = "075BCD15";
+        Assert.IsTrue(model.Calculate());
+        var marked = model.Results.Single(row => row.Advances == 2 && row.ClassId == "JID_兵士");
+        model.GrowthSeed = "1";
+        model.SetPredictionChecked(marked, true);
+        Assert.AreEqual(0x075BCD15u, store.Load(Female)!.GrowthSeed);
+        model.AdoptGrowthSeed(Convert.ToUInt32(model.Results[0].NextGrowthSeed, 16));
+
+        var reopened = new MainViewModel(store) { MaxAdvances = "2" };
+        reopened.Setup.UnitId = Female;
+        Assert.IsTrue(reopened.Calculate());
+        var restored = reopened.Results.Single(reopened.IsPredictionChecked);
+        Assert.AreEqual(1, restored.Advances);
+        Assert.AreEqual(marked.ClassId, restored.ClassId);
+        reopened.SetPredictionChecked(restored, false);
+        Assert.AreEqual(0, store.Load(Female)!.PredictionChecks.Count);
+    }
+
+    [TestMethod]
+    public void TogglesOnlyCurrentResultsAndPreservesHiddenChecks()
+    {
+        var store = new JsonStore();
+        var model = new MainViewModel(store) { MaxAdvances = "2" };
+        model.Setup.UnitId = Female;
+        model.GrowthSeed = "075BCD15";
+        Assert.IsTrue(model.Calculate());
+        model.SetPredictionChecked(model.Results[2], true);
+        Assert.IsNull(model.PredictionCheckState);
+        model.MaxAdvances = "1";
+        Assert.IsTrue(model.Calculate());
+        Assert.IsFalse(model.PredictionCheckState);
+        model.SetPredictionChecked(model.Results[0], true);
+        Assert.IsNull(model.PredictionCheckState);
+        model.TogglePredictionChecks();
+        Assert.IsTrue(model.PredictionCheckState);
+        Assert.AreEqual(3, store.Load(Female)!.PredictionChecks.Count);
+        model.TogglePredictionChecks();
+        Assert.IsFalse(model.PredictionCheckState);
+        Assert.AreEqual(1, store.Load(Female)!.PredictionChecks.Count);
+        model.MaxAdvances = "2";
+        Assert.IsTrue(model.Calculate());
+        Assert.AreEqual(2, model.Results.Single(model.IsPredictionChecked).Advances);
+        model.Setup.UnitId = Male;
+        model.TogglePredictionChecks();
+        Assert.IsFalse(model.PredictionCheckState);
+        Assert.IsNull(store.Load(Male));
+    }
+
+    [TestMethod]
     public void RestoresPredictionOverridesPerUnitEvenWhenClassIsUnchecked()
     {
         const string charioteer = "JID_戦車兵";

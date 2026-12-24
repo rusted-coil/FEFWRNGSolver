@@ -154,6 +154,8 @@ public sealed class LocalizationCatalogTests
         model.GrowthSeed = "0000000a";
         model.MaxAdvances = "200";
         Assert.IsTrue(model.Calculate(), model.ErrorMessage);
+        var marked = model.Results[0];
+        model.SetPredictionChecked(marked, true);
 
         model.Setup.ClassId = "JID_剣士";
         model.GrowthSeed = "";
@@ -162,14 +164,18 @@ public sealed class LocalizationCatalogTests
         Assert.AreEqual("Mu_0000000A_Charioteer.csv", model.PredictionCsvFileName);
         using var csv = new Microsoft.VisualBasic.FileIO.TextFieldParser(new StringReader(model.CreatePredictionCsv()));
         csv.SetDelimiters(",");
-        Assert.AreEqual("Advances", csv.ReadFields()![0]);
+        var header = csv.ReadFields()!;
+        Assert.AreEqual("Advances", header[0]);
+        Assert.AreEqual("Marked", header[^1]);
         Assert.AreEqual(402, model.Results.Count);
         foreach (var row in model.Results)
         {
             var fields = csv.ReadFields()!;
-            Assert.AreEqual(14, fields.Length);
+            Assert.AreEqual(15, fields.Length);
             Assert.AreEqual(catalog.Job(row.ClassId), fields[1]);
             Assert.AreEqual(row.GrowthSeed, fields[2]);
+            Assert.AreEqual(row.NextGrowthSeed, fields[^2]);
+            Assert.AreEqual(row == marked ? "o" : "", fields[^1]);
         }
         Assert.IsTrue(csv.EndOfData);
     }

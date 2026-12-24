@@ -194,9 +194,8 @@ public sealed class MainViewModel
     {
         if (Results.Count == 0)
             return;
-        var keys = Results.Select(row => row.CheckKey);
         bool check = ShouldCheckAllPredictions;
-        m_PredictionChecks = check ? m_PredictionChecks.Union(keys) : m_PredictionChecks.Except(keys);
+        m_PredictionChecks = check ? Results.Select(row => row.CheckKey).ToImmutableHashSet() : [];
         PredictionCheckState = check;
         SaveSettings();
     }
@@ -292,11 +291,16 @@ public sealed class MainViewModel
             GrowthRates[i].ApplySetup(Setup.IsManual ? null : selectedRates[i]);
     }
 
-    internal bool TryReadAndSaveSeed(out uint seed)
+    private bool TryReadSeed(out uint seed)
     {
         seed = 0;
-        if (GrowthSeed is not { Length: 8 } || !uint.TryParse(GrowthSeed, NumberStyles.AllowHexSpecifier,
-                CultureInfo.InvariantCulture, out seed))
+        return GrowthSeed is { Length: 8 } && uint.TryParse(GrowthSeed, NumberStyles.AllowHexSpecifier,
+            CultureInfo.InvariantCulture, out seed);
+    }
+
+    internal bool TryReadAndSaveSeed(out uint seed)
+    {
+        if (!TryReadSeed(out seed))
             return false;
         SaveSettings(seed);
         return true;
@@ -304,9 +308,17 @@ public sealed class MainViewModel
 
     public bool Calculate()
     {
-        if (!TryReadAndSaveSeed(out uint seed))
+        if (!TryReadSeed(out uint seed))
             return Fail(new("SYS_INVALID_GROWTH_SEED"));
 
+        // 有効なseedは他の入力に誤りがあっても保存し、チェックは計算成功時だけ更新する。
+        bool success = CalculatePrediction(seed);
+        SaveSettings(seed);
+        return success;
+    }
+
+    private bool CalculatePrediction(uint seed)
+    {
         if (!int.TryParse(MaxAdvances, NumberStyles.None, CultureInfo.InvariantCulture, out int maxAdvances)
             || maxAdvances is < 0 or > 10_000)
             return Fail(new("SYS_INVALID_MAX_RNG_ADVANCES"));
@@ -342,6 +354,8 @@ public sealed class MainViewModel
             });
         }
         Results = rows.AsReadOnly();
+        if (!m_PredictionChecks.IsEmpty)
+            m_PredictionChecks = m_PredictionChecks.Intersect(Results.Select(row => row.CheckKey));
         UpdatePredictionCheckState();
         m_PredictionSource = (seed.ToString("X8"), Setup.ClassId);
         m_Error = null;
@@ -417,8 +431,9 @@ public sealed class MainViewModel
         var csv = new StringBuilder();
         string[] cells = [m_Text["SYS_RNG_ADVANCES"], m_Text["SYS_JOB"], m_Text["SYS_GROWTH_SEED"], m_Text["SYS_EXAM"],
             .. GrowthRates.Select(stat => ShowGrowthRolls ? m_Text.Format("SYS_ROLL_HEADER", stat.Name) : stat.Name),
-            m_Text["SYS_NEXT_GROWTH_SEED"]];
+            m_Text["SYS_NEXT_GROWTH_SEED"], m_Text["SYS_PREDICTION_CHECK_HEADER"]];
         AppendCsvRow(csv, cells);
+        string mark = m_Text["SYS_PREDICTION_CHECK_MARK"];
         foreach (var row in Results)
         {
             cells[0] = row.Advances.ToString();
@@ -427,7 +442,8 @@ public sealed class MainViewModel
             cells[3] = m_Text.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate);
             for (int i = 0; i < row.StatGains.Length; i++)
                 cells[i + 4] = GetPredictionStatText(row, i, padValues: false);
-            cells[^1] = row.NextGrowthSeed;
+            cells[^2] = row.NextGrowthSeed;
+            cells[^1] = IsPredictionChecked(row) ? mark : "";
             AppendCsvRow(csv, cells);
         }
         return csv.ToString();

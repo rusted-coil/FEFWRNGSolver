@@ -172,35 +172,82 @@ public sealed class UnitSettingsTests
     }
 
     [TestMethod]
-    public void TogglesOnlyCurrentResultsAndPreservesHiddenChecks()
+    public void KeepsOnlyChecksInTheLatestPredictionPerUnit()
     {
         var store = new JsonStore();
         var model = new MainViewModel(store) { MaxAdvances = "2" };
         model.Setup.UnitId = Female;
         model.GrowthSeed = "075BCD15";
         Assert.IsTrue(model.Calculate());
-        model.SetPredictionChecked(model.Results[2], true);
-        Assert.IsNull(model.PredictionCheckState);
+        model.TogglePredictionChecks();
+        Assert.AreEqual(3, store.Load(Female)!.PredictionChecks.Count);
+
+        model.Setup.UnitId = Male;
+        model.GrowthSeed = "075BCD15";
+        Assert.IsTrue(model.Calculate());
+        model.TogglePredictionChecks();
+
+        model.Setup.UnitId = Female;
         model.MaxAdvances = "1";
         Assert.IsTrue(model.Calculate());
+        Assert.IsTrue(model.PredictionCheckState);
+        Assert.AreEqual(2, store.Load(Female)!.PredictionChecks.Count);
+        Assert.AreEqual(3, store.Load(Male)!.PredictionChecks.Count);
+
+        var reopened = new MainViewModel(store) { MaxAdvances = "2" };
+        reopened.Setup.UnitId = Female;
+        Assert.IsTrue(reopened.Calculate());
+        CollectionAssert.AreEqual(new[] { 0, 1 }, reopened.Results.Where(reopened.IsPredictionChecked)
+            .Select(row => row.Advances).ToArray());
+    }
+
+    [TestMethod]
+    public void ClearsChecksOnEmptyPredictionButNotOnFailedOrConsecutiveCalculation()
+    {
+        var store = new JsonStore();
+        var model = new MainViewModel(store) { MaxAdvances = "0" };
+        model.Setup.UnitId = Female;
+        model.GrowthSeed = "075BCD15";
+        Assert.IsTrue(model.Calculate());
+        model.TogglePredictionChecks();
+
+        model.MaxAdvances = "-1";
+        Assert.IsFalse(model.Calculate());
+        Assert.IsTrue(model.PredictionCheckState);
+        Assert.AreEqual(1, store.Load(Female)!.PredictionChecks.Count);
+        model.ConsiderClassChanges = true;
+        Assert.IsTrue(model.Consecutive.Calculate());
+        Assert.AreEqual(1, store.Load(Female)!.PredictionChecks.Count);
+
+        model.MaxAdvances = "0";
+        Assert.IsTrue(model.Calculate());
+        Assert.AreEqual(0, model.Results.Count);
         Assert.IsFalse(model.PredictionCheckState);
+        Assert.AreEqual(0, store.Load(Female)!.PredictionChecks.Count);
+    }
+
+    [TestMethod]
+    public void TogglesPredictionChecksAndSavesTheCurrentSelection()
+    {
+        var store = new JsonStore();
+        var model = new MainViewModel(store) { MaxAdvances = "1" };
+        model.Setup.UnitId = Female;
+        model.GrowthSeed = "075BCD15";
+        Assert.IsTrue(model.Calculate());
         model.SetPredictionChecked(model.Results[0], true);
         Assert.IsNull(model.PredictionCheckState);
         StringAssert.Contains(model.PredictionCheckConfirmation, "チェックを解除");
         model.TogglePredictionChecks();
         Assert.IsFalse(model.PredictionCheckState);
-        Assert.AreEqual(1, store.Load(Female)!.PredictionChecks.Count);
+        Assert.AreEqual(0, store.Load(Female)!.PredictionChecks.Count);
         StringAssert.Contains(model.PredictionCheckConfirmation, "チェックを入れ");
         model.TogglePredictionChecks();
         Assert.IsTrue(model.PredictionCheckState);
-        Assert.AreEqual(3, store.Load(Female)!.PredictionChecks.Count);
+        Assert.AreEqual(2, store.Load(Female)!.PredictionChecks.Count);
         StringAssert.Contains(model.PredictionCheckConfirmation, "チェックを解除");
         model.TogglePredictionChecks();
         Assert.IsFalse(model.PredictionCheckState);
-        Assert.AreEqual(1, store.Load(Female)!.PredictionChecks.Count);
-        model.MaxAdvances = "2";
-        Assert.IsTrue(model.Calculate());
-        Assert.AreEqual(2, model.Results.Single(model.IsPredictionChecked).Advances);
+        Assert.AreEqual(0, store.Load(Female)!.PredictionChecks.Count);
         model.Setup.UnitId = Male;
         model.TogglePredictionChecks();
         Assert.IsFalse(model.PredictionCheckState);

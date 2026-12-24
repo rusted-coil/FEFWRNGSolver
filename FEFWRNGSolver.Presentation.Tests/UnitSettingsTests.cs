@@ -186,9 +186,15 @@ public sealed class UnitSettingsTests
         Assert.IsFalse(model.PredictionCheckState);
         model.SetPredictionChecked(model.Results[0], true);
         Assert.IsNull(model.PredictionCheckState);
+        StringAssert.Contains(model.PredictionCheckConfirmation, "チェックを解除");
+        model.TogglePredictionChecks();
+        Assert.IsFalse(model.PredictionCheckState);
+        Assert.AreEqual(1, store.Load(Female)!.PredictionChecks.Count);
+        StringAssert.Contains(model.PredictionCheckConfirmation, "チェックを入れ");
         model.TogglePredictionChecks();
         Assert.IsTrue(model.PredictionCheckState);
         Assert.AreEqual(3, store.Load(Female)!.PredictionChecks.Count);
+        StringAssert.Contains(model.PredictionCheckConfirmation, "チェックを解除");
         model.TogglePredictionChecks();
         Assert.IsFalse(model.PredictionCheckState);
         Assert.AreEqual(1, store.Load(Female)!.PredictionChecks.Count);

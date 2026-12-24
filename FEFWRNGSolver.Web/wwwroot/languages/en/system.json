@@ -21,7 +21,7 @@
   "SYS_MAX_RNG_ADVANCES": "Maximum RNG advances",
   "SYS_RNG_ADVANCES": "Advances",
   "SYS_PREDICTION_CHECK": "Toggle marks for all prediction results",
-  "SYS_PREDICTION_CHECK_TOOLTIP": "Mark all current results or unmark them if all are marked.\nMarks are saved per unit for each growth seed and class. Marks are temporary when no unit is selected.",
+  "SYS_PREDICTION_CHECK_TOOLTIP": "If any current results are marked, unmark them all. Otherwise, mark all current results.\nMarks are saved per unit for each growth seed and class. Marks are temporary when no unit is selected.",
   "SYS_CHECK_PREDICTION_ROW": "Mark row with {0} advances, {1}",
   "SYS_CONFIRM_CHECK_PREDICTIONS": "Mark all current results ({0:N0})?",
   "SYS_CONFIRM_UNCHECK_PREDICTIONS": "Unmark all current results ({0:N0})?",

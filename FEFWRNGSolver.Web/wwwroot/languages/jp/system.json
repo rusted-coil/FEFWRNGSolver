@@ -21,7 +21,7 @@
   "SYS_MAX_RNG_ADVANCES": "最大消費数",
   "SYS_RNG_ADVANCES": "消費数",
   "SYS_PREDICTION_CHECK": "計算結果のチェックを一括切り替え",
-  "SYS_PREDICTION_CHECK_TOOLTIP": "今回の計算結果をすべてチェックします。全行チェック済みの場合は解除します。\nユニットごとに成長seedと兵種が同じ行にチェックを保存します。「指定無し」の場合は一時的です。",
+  "SYS_PREDICTION_CHECK_TOOLTIP": "今回の計算結果にチェックが1つでもあれば全解除し、なければ全選択します。\nユニットごとに成長seedと兵種が同じ行にチェックを保存します。「指定無し」の場合は一時的です。",
   "SYS_CHECK_PREDICTION_ROW": "消費数{0} {1}の行にチェック",
   "SYS_CONFIRM_CHECK_PREDICTIONS": "今回の計算結果の全{0:N0}行にチェックを入れますか？",
   "SYS_CONFIRM_UNCHECK_PREDICTIONS": "今回の計算結果の全{0:N0}行のチェックを解除しますか？",

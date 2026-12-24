@@ -168,8 +168,9 @@ public sealed class MainViewModel
 
     // null は今回の計算結果の一部だけがチェックされている状態。
     public bool? PredictionCheckState { get; private set; } = false;
-    public string PredictionCheckConfirmation => m_Text.Format(PredictionCheckState == true
-        ? "SYS_CONFIRM_UNCHECK_PREDICTIONS" : "SYS_CONFIRM_CHECK_PREDICTIONS", Results.Count);
+    private bool ShouldCheckAllPredictions => PredictionCheckState == false;
+    public string PredictionCheckConfirmation => m_Text.Format(ShouldCheckAllPredictions
+        ? "SYS_CONFIRM_CHECK_PREDICTIONS" : "SYS_CONFIRM_UNCHECK_PREDICTIONS", Results.Count);
     public bool IsPredictionChecked(LevelUpRow row) => m_PredictionChecks.Contains(row.CheckKey);
 
     private void UpdatePredictionCheckState()
@@ -194,7 +195,7 @@ public sealed class MainViewModel
         if (Results.Count == 0)
             return;
         var keys = Results.Select(row => row.CheckKey);
-        bool check = PredictionCheckState != true;
+        bool check = ShouldCheckAllPredictions;
         m_PredictionChecks = check ? m_PredictionChecks.Union(keys) : m_PredictionChecks.Except(keys);
         PredictionCheckState = check;
         SaveSettings();

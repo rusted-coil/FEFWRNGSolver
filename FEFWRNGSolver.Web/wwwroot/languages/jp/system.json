@@ -23,7 +23,6 @@
   "SYS_PREDICTION_CHECK": "計算結果のチェックを一括切り替え",
   "SYS_PREDICTION_CHECK_HEADER": "チェック",
   "SYS_PREDICTION_CHECK_MARK": "◯",
-  "SYS_PREDICTION_CHECK_TOOLTIP": "今回の計算結果にチェックが1つでもあれば全解除し、なければ全選択します。\nユニットごとに直近の予測結果のチェックを保存します。「指定無し」の場合は一時的です。\n再計算すると、成長seedと兵種が一致する行のチェックだけが残ります。",
   "SYS_CHECK_PREDICTION_ROW": "消費数{0} {1}の行にチェック",
   "SYS_CONFIRM_CHECK_PREDICTIONS": "今回の計算結果の全{0:N0}行にチェックを入れますか？",
   "SYS_CONFIRM_UNCHECK_PREDICTIONS": "今回の計算結果の全{0:N0}行のチェックを解除しますか？",

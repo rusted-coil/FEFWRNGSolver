@@ -1,0 +1,26 @@
+@using FEFWRNGSolver.Presentation
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
+@inject IJSRuntime JavaScript
+@typeparam TRow
+
+<th scope="col" class="compact-column prediction-check">
+    <button type="button" role="checkbox" aria-label="@Text["SYS_PREDICTION_CHECK"]"
+            aria-checked="@(Checks.State switch { true => "true", false => "false", null => "mixed" })"
+            disabled="@(Checks.Rows.Count == 0)" @onclick="ToggleAll"></button>
+</th>
+
+@code {
+    [CascadingParameter] public LocalizationCatalog Text { get; set; } = null!;
+    [Parameter, EditorRequired] public ResultChecks<TRow> Checks { get; set; } = null!;
+    [Parameter, EditorRequired] public EventCallback Changed { get; set; }
+
+    private async Task ToggleAll()
+    {
+        if (await JavaScript.InvokeAsync<bool>("confirm", Checks.Confirmation))
+        {
+            Checks.ToggleAll();
+            await Changed.InvokeAsync();
+        }
+    }
+}

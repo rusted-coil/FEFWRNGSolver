@@ -81,12 +81,7 @@
         <table class="@(m_ViewModel.ShowGrowthRolls ? "with-rolls" : null)">
             <thead>
                 <tr>
-                    <th scope="col" class="compact-column prediction-check">
-                        <button type="button" role="checkbox" aria-label="@Text["SYS_PREDICTION_CHECK"]"
-                                aria-checked="@(m_ViewModel.PredictionCheckState switch { true => "true", false => "false", null => "mixed" })"
-                                disabled="@(m_ViewModel.Results.Count == 0)" @onclick="TogglePredictionChecks"
-                                @attributes="@(Tooltip.For(Text["SYS_PREDICTION_CHECK_TOOLTIP"]))"></button>
-                    </th>
+                    <ResultCheckHeader Checks="m_ViewModel.Checks" Changed="StateHasChanged" />
                     <th scope="col">@Text["SYS_RNG_ADVANCES"]</th>
                     <th scope="col">@Text["SYS_JOB"]</th>
                     <th scope="col">@Text["SYS_GROWTH_SEED"]</th>
@@ -110,13 +105,8 @@
                     <Virtualize TItem="LevelUpRow" ItemsProvider="GetRows" Context="row" ItemSize="40" SpacerElement="tr">
                         @{ var isChecked = m_ViewModel.IsPredictionChecked(row); }
                         <tr @key="(row.Advances, row.ClassId)" class="@(isChecked ? "checked-prediction" : null)">
-                            <td class="prediction-check">
-                                <label>
-                                    <input type="checkbox" @bind:get="isChecked"
-                                           @bind:set="(bool value) => m_ViewModel.SetPredictionChecked(row, value)"
-                                           aria-label="@Text.Format("SYS_CHECK_PREDICTION_ROW", row.Advances, Text.Job(row.ClassId))" />
-                                </label>
-                            </td>
+                            <ResultCheckCell Advances="row.Advances" ClassId="@row.ClassId" Checked="isChecked"
+                                             CheckedChanged="value => m_ViewModel.SetPredictionChecked(row, value)" />
                             <td class="prediction-number">@row.Advances</td>
                             <td>@Text.Job(row.ClassId)</td>
                             <SeedCell Seed="@row.GrowthSeed" SeedAdopted="AdoptSeed" />
@@ -251,12 +241,6 @@
     {
         m_FailedSaveTab = null;
         m_ViewModel.Consecutive.Calculate();
-    }
-
-    private async Task TogglePredictionChecks()
-    {
-        if (await JavaScript.InvokeAsync<bool>("confirm", m_ViewModel.PredictionCheckConfirmation))
-            m_ViewModel.TogglePredictionChecks();
     }
 
     private async Task CopyCsv(ToolTab tab)

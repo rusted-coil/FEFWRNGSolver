@@ -30,6 +30,7 @@ public sealed partial class MainForm
 
         var grid = CreateResultGrid();
         m_Text.Bind(() => grid.AccessibleName = catalog["SYS_PREDICTION_RESULTS"]);
+        var refreshChecks = AddResultChecks(grid, model.Checks);
         AddResultColumn(grid, () => catalog["SYS_RNG_ADVANCES"], 68, ConsecutiveLevelUpViewModel.AdvancesSortColumn);
         AddClassColumn(grid, ConsecutiveLevelUpViewModel.ClassSortColumn);
         AddExamColumn(grid);
@@ -44,11 +45,12 @@ public sealed partial class MainForm
             var row = rows[e.RowIndex];
             e.Value = e.ColumnIndex switch
             {
-                0 => row.Advances,
-                1 => catalog.Job(row.ClassId),
-                2 => catalog.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate),
+                0 => model.Checks.IsChecked(row),
+                1 => row.Advances,
+                2 => catalog.Job(row.ClassId),
+                3 => catalog.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate),
                 var column when column == nextSeedColumn.Index => row.NextGrowthSeed.ToString("X8"),
-                _ => row.StatGains[e.ColumnIndex - 3]
+                _ => row.StatGains[e.ColumnIndex - 4]
             };
         };
         grid.ColumnHeaderMouseClick += (_, e) =>
@@ -56,6 +58,8 @@ public sealed partial class MainForm
             if (e.Button != MouseButtons.Left || e.ColumnIndex < 0 || !model.HasCalculated
                 || grid.Columns[e.ColumnIndex].Tag is not int sortColumn)
                 return;
+            // 仮想グリッドの編集中のチェックが並べ替え前の行位置に残らないようにする。
+            grid.EndEdit();
             model.SortBy(sortColumn);
             RefreshResults();
         };
@@ -103,7 +107,7 @@ public sealed partial class MainForm
                 column.HeaderCell.SortGlyphDirection = model.HasCalculated && Equals(column.Tag, model.SortColumn)
                     ? (model.SortDescending ? SortOrder.Descending : SortOrder.Ascending) : SortOrder.None;
             }
-            grid.Invalidate();
+            refreshChecks();
         }
     }
 }

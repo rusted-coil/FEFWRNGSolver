@@ -1,0 +1,17 @@
+@using FEFWRNGSolver.Presentation
+@using Microsoft.AspNetCore.Components.Web
+
+<td class="prediction-check">
+    <label>
+        <input type="checkbox" @bind:get="Checked" @bind:set="CheckedChanged.InvokeAsync"
+               aria-label="@Text.Format("SYS_CHECK_PREDICTION_ROW", Advances, Text.Job(ClassId))" />
+    </label>
+</td>
+
+@code {
+    [CascadingParameter] public LocalizationCatalog Text { get; set; } = null!;
+    [Parameter, EditorRequired] public int Advances { get; set; }
+    [Parameter, EditorRequired] public string ClassId { get; set; } = "";
+    [Parameter, EditorRequired] public bool Checked { get; set; }
+    [Parameter, EditorRequired] public EventCallback<bool> CheckedChanged { get; set; }
+}

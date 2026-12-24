@@ -13,7 +13,7 @@ public sealed partial class MainForm : Form
     private readonly ToolTip m_CopyToast;
     private readonly Label m_Error = new() { AutoSize = true, ForeColor = SystemColors.WindowText };
     private readonly FlowLayoutPanel m_ExportActions;
-    private readonly CheckBox m_CheckHeader = new() { AutoCheck = false, CheckAlign = ContentAlignment.MiddleCenter };
+    private readonly Action m_RefreshPredictionChecks;
     private readonly DataGridView m_Results = CreateResultGrid();
     private event Action? ClassComparisonChanged;
 
@@ -90,7 +90,7 @@ public sealed partial class MainForm : Form
         var numberFont = new Font("Consolas", m_Results.Font.SizeInPoints);
         m_Results.DefaultCellStyle.Font = numberFont;
         m_Results.Disposed += (_, _) => numberFont.Dispose();
-        AddPredictionChecks();
+        m_RefreshPredictionChecks = AddResultChecks(m_Results, m_ViewModel.Checks);
         AddResultColumn(m_Results, () => catalog["SYS_RNG_ADVANCES"], 68);
         AddClassColumn(m_Results);
         var growthSeedColumn = AddResultColumn(m_Results, () => catalog["SYS_GROWTH_SEED"], 90);
@@ -291,50 +291,57 @@ public sealed partial class MainForm : Form
         return layout;
     }
 
-    private void AddPredictionChecks()
+    private Action AddResultChecks<TRow>(DataGridView grid, ResultChecks<TRow> checks)
     {
+        var header = new CheckBox { AutoCheck = false, CheckAlign = ContentAlignment.MiddleCenter };
         var column = new DataGridViewCheckBoxColumn
         {
             AutoSizeMode = DataGridViewAutoSizeColumnMode.None, Frozen = true,
-            Width = m_Results.LogicalToDeviceUnits(26), Resizable = DataGridViewTriState.False
+            Width = grid.LogicalToDeviceUnits(26), Resizable = DataGridViewTriState.False
         };
-        m_Results.Columns.Add(column);
-        m_Text.Bind(() => m_CheckHeader.AccessibleName = m_Text.Catalog["SYS_PREDICTION_CHECK"]);
-        m_Text.BindToolTip(m_CheckHeader, "SYS_PREDICTION_CHECK_TOOLTIP");
-        m_Results.Controls.Add(m_CheckHeader);
-        m_Results.Layout += (_, _) => m_CheckHeader.Bounds = Rectangle.Inflate(
-            m_Results.GetCellDisplayRectangle(column.Index, -1, false), -1, -1);
-        m_Results.CurrentCellDirtyStateChanged += (_, _) =>
+        grid.Columns.Add(column);
+        m_Text.Bind(() => header.AccessibleName = m_Text.Catalog["SYS_PREDICTION_CHECK"]);
+        grid.Controls.Add(header);
+        grid.Layout += (_, _) => header.Bounds = Rectangle.Inflate(
+            grid.GetCellDisplayRectangle(column.Index, -1, false), -1, -1);
+        grid.CurrentCellDirtyStateChanged += (_, _) =>
         {
-            if (m_Results.IsCurrentCellDirty)
-                m_Results.CommitEdit(DataGridViewDataErrorContexts.Commit);
+            if (grid.IsCurrentCellDirty)
+                grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
         };
-        m_Results.CellValuePushed += (_, e) =>
+        grid.CellValuePushed += (_, e) =>
         {
             if (e.ColumnIndex != column.Index || e.Value is not bool isChecked ||
-                e.RowIndex < 0 || e.RowIndex >= m_ViewModel.Results.Count)
+                e.RowIndex < 0 || e.RowIndex >= checks.Rows.Count)
                 return;
-            m_ViewModel.SetPredictionChecked(m_ViewModel.Results[e.RowIndex], isChecked);
-            RefreshPredictionChecks();
+            checks.SetChecked(checks.Rows[e.RowIndex], isChecked);
+            RefreshChecks();
         };
-        m_CheckHeader.Click += (_, _) =>
+        grid.CellFormatting += (_, e) =>
         {
-            if (MessageBox.Show(this, m_ViewModel.PredictionCheckConfirmation, Text,
+            if (!SystemInformation.HighContrast && e.CellStyle is { } style &&
+                e.RowIndex >= 0 && e.RowIndex < checks.Rows.Count && checks.IsChecked(checks.Rows[e.RowIndex]))
+                style.BackColor = Color.FromArgb(0xDE, 0xF2, 0xE9);
+        };
+        header.Click += (_, _) =>
+        {
+            if (MessageBox.Show(this, checks.Confirmation, Text,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK)
                 return;
-            m_ViewModel.TogglePredictionChecks();
-            RefreshPredictionChecks();
+            checks.ToggleAll();
+            RefreshChecks();
         };
-    }
+        return RefreshChecks;
 
-    private void RefreshPredictionChecks()
-    {
-        m_CheckHeader.Enabled = m_ViewModel.Results.Count > 0;
-        m_CheckHeader.CheckState = m_ViewModel.PredictionCheckState switch
+        void RefreshChecks()
         {
-            true => CheckState.Checked, false => CheckState.Unchecked, null => CheckState.Indeterminate
-        };
-        m_Results.Invalidate();
+            header.Enabled = checks.Rows.Count > 0;
+            header.CheckState = checks.State switch
+            {
+                true => CheckState.Checked, false => CheckState.Unchecked, null => CheckState.Indeterminate
+            };
+            grid.Invalidate();
+        }
     }
 
     private CheckBox CreateGrowthRollOption(Font numberFont)
@@ -358,8 +365,6 @@ public sealed partial class MainForm : Form
             if (e.RowIndex < 0 || e.RowIndex >= m_ViewModel.Results.Count || e.CellStyle is not { } style)
                 return;
             var row = m_ViewModel.Results[e.RowIndex];
-            if (!SystemInformation.HighContrast && m_ViewModel.IsPredictionChecked(row))
-                style.BackColor = Color.FromArgb(0xDE, 0xF2, 0xE9);
             int index = e.ColumnIndex - FirstPredictionStatColumn;
             if (index < 0 || index >= row.StatGains.Length)
                 return;
@@ -458,7 +463,7 @@ public sealed partial class MainForm : Form
         UpdatePredictionMessage();
         m_ExportActions.Enabled = m_ViewModel.HasCalculated;
         m_Results.RowCount = m_ViewModel.Results.Count;
-        RefreshPredictionChecks();
+        m_RefreshPredictionChecks();
     }
 
     private void CopyCsv(Button copy, Func<string> createCsv)

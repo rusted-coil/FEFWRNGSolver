@@ -66,7 +66,7 @@ public sealed class PredictionClassTests
         Assert.IsTrue(main.Consecutive.Calculate());
         Assert.IsTrue(main.Consecutive.HasCalculated);
         Assert.AreEqual(0, main.Consecutive.Results.Count);
-        Assert.AreEqual("消費数,兵種,試験,HP,力,魔力,速さ,技,守備,魔防,幸運,魅力,次の成長seed\r\n", main.Consecutive.CreateCsv());
+        Assert.AreEqual("消費数,兵種,試験,HP,力,魔力,速さ,技,守備,魔防,幸運,魅力,次の成長seed,チェック\r\n", main.Consecutive.CreateCsv());
     }
 
     [TestMethod]

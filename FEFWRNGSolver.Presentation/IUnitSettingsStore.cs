@@ -9,12 +9,15 @@ public sealed record PredictionClassSettings(GrowthSkillBonus? SkillBonus = null
 
 public readonly record struct PredictionCheck(string GrowthSeed, string ClassId);
 
+public sealed record ConsecutiveCheckSettings(int StartLevel, int EndLevel, ImmutableHashSet<PredictionCheck> Checks);
+
 public sealed record UnitSettings(string ClassId, string AnimalId, int Affection, GrowthSkillBonus SkillBonus, uint? GrowthSeed,
     bool IsPartThree = false)
 {
     public bool ConsiderClassChanges { get; init; }
     public ImmutableHashSet<string> PredictionClassIds { get; init; } = [];
     public ImmutableHashSet<PredictionCheck> PredictionChecks { get; init; } = [];
+    public ConsecutiveCheckSettings? ConsecutiveChecks { get; init; }
     public ImmutableDictionary<string, PredictionClassSettings> PredictionSettings { get; init; } =
         ImmutableDictionary<string, PredictionClassSettings>.Empty;
 }

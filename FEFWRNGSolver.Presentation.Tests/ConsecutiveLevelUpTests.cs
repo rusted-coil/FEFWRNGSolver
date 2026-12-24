@@ -35,10 +35,12 @@ public sealed class ConsecutiveLevelUpTests
         model.ExamCount = "1";
         Assert.IsTrue(model.Calculate(), model.ErrorMessage);
 
+        model.Checks.SetChecked(model.Results[0], true);
+        Assert.IsNull(model.Checks.State);
         model.SortBy(0);
-        const string header = "消費数,兵種,試験,HP,力,魔力,速さ,技,守備,魔防,幸運,魅力,次の成長seed";
-        const string first = "0,,62%,+1,+1,0,0,0,0,0,0,0,110D0CBC";
-        const string second = "1,,69%,0,+1,0,0,0,0,0,0,0,411249A3";
+        const string header = "消費数,兵種,試験,HP,力,魔力,速さ,技,守備,魔防,幸運,魅力,次の成長seed,チェック";
+        const string first = "0,,62%,+1,+1,0,0,0,0,0,0,0,110D0CBC,◯";
+        const string second = "1,,69%,0,+1,0,0,0,0,0,0,0,411249A3,";
         Assert.AreEqual($"{header}\r\n{second}\r\n{first}\r\n", model.CreateCsv());
         model.SortBy(0);
         Assert.AreEqual($"{header}\r\n{first}\r\n{second}\r\n", model.CreateCsv());
@@ -51,6 +53,15 @@ public sealed class ConsecutiveLevelUpTests
         Assert.IsFalse(model.Calculate());
         Assert.AreEqual("指定無し_075BCD15_指定無し_Lv20-21.csv", model.CsvFileName);
         Assert.AreEqual($"{header}\r\n{second}\r\n{first}\r\n", model.CreateCsv());
+
+        StringAssert.Contains(model.Checks.Confirmation, "チェックを解除");
+        model.Checks.ToggleAll();
+        Assert.IsFalse(model.Checks.State);
+        Assert.IsFalse(model.Results.Any(model.Checks.IsChecked));
+        StringAssert.Contains(model.Checks.Confirmation, "チェックを入れ");
+        model.Checks.ToggleAll();
+        Assert.IsTrue(model.Checks.State);
+        Assert.IsTrue(model.Results.All(model.Checks.IsChecked));
     }
 
     [DataTestMethod]

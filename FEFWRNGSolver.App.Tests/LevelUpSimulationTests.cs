@@ -47,6 +47,7 @@ public sealed class LevelUpSimulationTests
         for (int i = 0; i < rows.Length; i++)
         {
             Assert.AreEqual(i, rows[i].Advances);
+            Assert.AreEqual(steps[i].GrowthSeed, rows[i].GrowthSeed);
             Assert.AreEqual(steps[i].MinimumExamPassRate, rows[i].MinimumExamPassRate);
             Assert.AreEqual(levelUpCount == 0 ? steps[i].GrowthSeed : steps[i].NextGrowthSeed, rows[i].NextGrowthSeed);
             var expected = levelUpCount == 0 ? new int[9] : steps[i].StatGains.ToArray();

@@ -15,7 +15,6 @@ public sealed class MainViewModel
     private bool m_IsPartThree;
     private bool m_ConsiderClassChanges;
     private ImmutableHashSet<string> m_PredictionClassIds = [];
-    private ImmutableHashSet<PredictionCheck> m_PredictionChecks = [];
     private static readonly PredictionClassSettings m_InheritedSettings = new();
     private ImmutableDictionary<string, PredictionClassSettings> m_PredictionSettings =
         ImmutableDictionary<string, PredictionClassSettings>.Empty;
@@ -166,39 +165,12 @@ public sealed class MainViewModel
     public IReadOnlyList<LevelUpRow> Results { get; private set; } = [];
     public event Action? UnitSelected;
 
-    // null は今回の計算結果の一部だけがチェックされている状態。
-    public bool? PredictionCheckState { get; private set; } = false;
-    private bool ShouldCheckAllPredictions => PredictionCheckState == false;
-    public string PredictionCheckConfirmation => m_Text.Format(ShouldCheckAllPredictions
-        ? "SYS_CONFIRM_CHECK_PREDICTIONS" : "SYS_CONFIRM_UNCHECK_PREDICTIONS", Results.Count);
-    public bool IsPredictionChecked(LevelUpRow row) => m_PredictionChecks.Contains(row.CheckKey);
-
-    private void UpdatePredictionCheckState()
-    {
-        if (m_PredictionChecks.IsEmpty || !Results.Any(IsPredictionChecked))
-            PredictionCheckState = false;
-        else
-            PredictionCheckState = Results.All(IsPredictionChecked) ? true : null;
-    }
-
-    public void SetPredictionChecked(LevelUpRow row, bool isChecked)
-    {
-        if (isChecked == IsPredictionChecked(row))
-            return;
-        m_PredictionChecks = isChecked ? m_PredictionChecks.Add(row.CheckKey) : m_PredictionChecks.Remove(row.CheckKey);
-        UpdatePredictionCheckState();
-        SaveSettings();
-    }
-
-    public void TogglePredictionChecks()
-    {
-        if (Results.Count == 0)
-            return;
-        bool check = ShouldCheckAllPredictions;
-        m_PredictionChecks = check ? Results.Select(row => row.CheckKey).ToImmutableHashSet() : [];
-        PredictionCheckState = check;
-        SaveSettings();
-    }
+    public ResultChecks<LevelUpRow> Checks { get; }
+    public bool? PredictionCheckState => Checks.State;
+    public string PredictionCheckConfirmation => Checks.Confirmation;
+    public bool IsPredictionChecked(LevelUpRow row) => Checks.IsChecked(row);
+    public void SetPredictionChecked(LevelUpRow row, bool isChecked) => Checks.SetChecked(row, isChecked);
+    public void TogglePredictionChecks() => Checks.ToggleAll();
 
     public IReadOnlyList<GrowthRateInput> GrowthRates { get; }
 
@@ -220,6 +192,7 @@ public sealed class MainViewModel
             new(text, "SYS_RESISTANCE_LABEL", 7), new(text, "SYS_LUCK_LABEL", 5), new(text, "SYS_CHARM_LABEL", 8)
         ];
         Setup = new(text, masterData ?? GrowthRateMasterData.Default);
+        Checks = new(text, () => Results, row => row.CheckKey, () => SaveSettings());
         Consecutive = new(this, text);
         Setup.UnitChanged += RestoreUnit;
         Setup.Changed += OnSettingsChanged;
@@ -231,7 +204,8 @@ public sealed class MainViewModel
         Setup.RestoreSelection(settings);
         m_ConsiderClassChanges = settings?.ConsiderClassChanges == true;
         m_PredictionClassIds = settings?.PredictionClassIds?.Intersect(Setup.Classes.Select(job => job.Id)) ?? [];
-        m_PredictionChecks = settings?.PredictionChecks ?? [];
+        Checks.Saved = settings?.PredictionChecks ?? [];
+        Consecutive.SavedChecks = settings?.ConsecutiveChecks;
         m_PredictionSettings = m_PredictionSettings.Clear();
         if (settings?.PredictionSettings is { } saved)
             foreach (var (classId, prediction) in saved)
@@ -251,7 +225,7 @@ public sealed class MainViewModel
         SaveSettings();
     }
 
-    private void SaveSettings(uint? seed = null)
+    internal void SaveSettings(uint? seed = null)
     {
         if (Setup.IsManual)
             return;
@@ -261,7 +235,8 @@ public sealed class MainViewModel
         {
             ConsiderClassChanges = ConsiderClassChanges,
             PredictionClassIds = m_PredictionClassIds,
-            PredictionChecks = m_PredictionChecks,
+            PredictionChecks = Checks.Saved,
+            ConsecutiveChecks = Consecutive.SavedChecks,
             PredictionSettings = m_PredictionSettings
         });
     }
@@ -277,7 +252,7 @@ public sealed class MainViewModel
     {
         m_PredictionSource = null;
         Results = [];
-        PredictionCheckState = false;
+        Checks.ClearDisplay();
         m_Error = null;
         Consecutive.Clear();
     }
@@ -291,19 +266,11 @@ public sealed class MainViewModel
             GrowthRates[i].ApplySetup(Setup.IsManual ? null : selectedRates[i]);
     }
 
-    private bool TryReadSeed(out uint seed)
+    internal bool TryReadSeed(out uint seed)
     {
         seed = 0;
         return GrowthSeed is { Length: 8 } && uint.TryParse(GrowthSeed, NumberStyles.AllowHexSpecifier,
             CultureInfo.InvariantCulture, out seed);
-    }
-
-    internal bool TryReadAndSaveSeed(out uint seed)
-    {
-        if (!TryReadSeed(out seed))
-            return false;
-        SaveSettings(seed);
-        return true;
     }
 
     public bool Calculate()
@@ -354,9 +321,7 @@ public sealed class MainViewModel
             });
         }
         Results = rows.AsReadOnly();
-        if (!m_PredictionChecks.IsEmpty)
-            m_PredictionChecks = m_PredictionChecks.Intersect(Results.Select(row => row.CheckKey));
-        UpdatePredictionCheckState();
+        Checks.KeepCurrentRows();
         m_PredictionSource = (seed.ToString("X8"), Setup.ClassId);
         m_Error = null;
         return true;

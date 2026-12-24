@@ -13,11 +13,29 @@ public sealed class ConsecutiveLevelUpViewModel
     private readonly LocalizationCatalog m_Text;
     private ValidationError? m_Error;
     private (string Seed, string ClassId, int Start, int End)? m_Source;
+    private (int Start, int End)? m_CheckLevels;
     private IReadOnlyList<LevelUpTotalRow> m_Results = [];
     private string? m_ClassSortLanguage;
 
-    internal ConsecutiveLevelUpViewModel(MainViewModel settings, LocalizationCatalog text) =>
+    internal ConsecutiveLevelUpViewModel(MainViewModel settings, LocalizationCatalog text)
+    {
         (m_Settings, m_Text) = (settings, text);
+        Checks = new(text, () => Results, row => new(row.GrowthSeed.ToString("X8"), row.ClassId),
+            () => m_Settings.SaveSettings());
+    }
+
+    public ResultChecks<LevelUpTotalRow> Checks { get; }
+
+    internal ConsecutiveCheckSettings? SavedChecks
+    {
+        get => m_CheckLevels is { } levels && !Checks.Saved.IsEmpty
+            ? new(levels.Start, levels.End, Checks.Saved) : null;
+        set
+        {
+            m_CheckLevels = value is null ? null : (value.StartLevel, value.EndLevel);
+            Checks.Saved = value?.Checks ?? [];
+        }
+    }
 
     public string StartLevel { get; set; } = "20";
     public string EndLevel { get; set; } = "45";
@@ -42,14 +60,22 @@ public sealed class ConsecutiveLevelUpViewModel
         m_Source = null;
         m_Error = null;
         m_Results = [];
+        Checks.ClearDisplay();
         SortColumn = AdvancesSortColumn;
         SortDescending = false;
     }
 
     public bool Calculate()
     {
-        if (!m_Settings.TryReadAndSaveSeed(out uint seed))
+        if (!m_Settings.TryReadSeed(out uint seed))
             return Fail(new("SYS_INVALID_GROWTH_SEED"));
+        bool success = CalculateTotals(seed);
+        m_Settings.SaveSettings(seed);
+        return success;
+    }
+
+    private bool CalculateTotals(uint seed)
+    {
         if (!TryReadInteger(StartLevel, out int start) || !TryReadInteger(EndLevel, out int end)
             || start < 1 || end > 99 || start > end)
             return Fail(new("SYS_INVALID_LEVEL_RANGE"));
@@ -68,6 +94,10 @@ public sealed class ConsecutiveLevelUpViewModel
         m_Error = null;
         SortColumn = AdvancesSortColumn;
         SortDescending = false;
+        if (m_CheckLevels != (start, end))
+            Checks.Saved = [];
+        m_CheckLevels = (start, end);
+        Checks.KeepCurrentRows();
         return true;
     }
 
@@ -103,8 +133,10 @@ public sealed class ConsecutiveLevelUpViewModel
     {
         var csv = new StringBuilder();
         string[] cells = [m_Text["SYS_RNG_ADVANCES"], m_Text["SYS_JOB"], m_Text["SYS_EXAM"],
-            .. m_Settings.GrowthRates.Select(stat => stat.Name), m_Text["SYS_NEXT_GROWTH_SEED"]];
+            .. m_Settings.GrowthRates.Select(stat => stat.Name), m_Text["SYS_NEXT_GROWTH_SEED"],
+            m_Text["SYS_PREDICTION_CHECK_HEADER"]];
         MainViewModel.AppendCsvRow(csv, cells);
+        string mark = m_Text["SYS_PREDICTION_CHECK_MARK"];
         foreach (var row in Results)
         {
             cells[0] = row.Advances.ToString();
@@ -112,7 +144,8 @@ public sealed class ConsecutiveLevelUpViewModel
             cells[2] = m_Text.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate);
             for (int i = 0; i < row.StatGains.Length; i++)
                 cells[i + 3] = row.StatGains[i].ToString("+0;−0;0");
-            cells[^1] = row.NextGrowthSeed.ToString("X8");
+            cells[^2] = row.NextGrowthSeed.ToString("X8");
+            cells[^1] = Checks.IsChecked(row) ? mark : "";
             MainViewModel.AppendCsvRow(csv, cells);
         }
         return csv.ToString();

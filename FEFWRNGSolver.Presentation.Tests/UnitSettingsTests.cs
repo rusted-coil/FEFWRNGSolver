@@ -255,6 +255,88 @@ public sealed class UnitSettingsTests
     }
 
     [TestMethod]
+    public void KeepsConsecutiveChecksSeparateFromPredictionsAndOtherUnits()
+    {
+        var store = new JsonStore();
+        var main = new MainViewModel(store) { MaxAdvances = "1" };
+        main.Setup.UnitId = Female;
+        main.GrowthSeed = "075BCD15";
+        Assert.IsTrue(main.Calculate());
+        main.SetPredictionChecked(main.Results[0], true);
+        var totals = main.Consecutive;
+        totals.ExamCount = "2";
+        Assert.IsTrue(totals.Calculate());
+        Assert.IsFalse(totals.Checks.State);
+        totals.Checks.SetChecked(totals.Results[1], true);
+        totals.Checks.SetChecked(totals.Results[2], true);
+        Assert.AreEqual(2, store.Load(Female)!.ConsecutiveChecks!.Checks.Count);
+        Assert.AreEqual(1, store.Load(Female)!.PredictionChecks.Count);
+
+        main.Setup.UnitId = Male;
+        main.GrowthSeed = "075BCD15";
+        Assert.IsTrue(totals.Calculate());
+        Assert.IsFalse(totals.Checks.State);
+        totals.Checks.ToggleAll();
+
+        var reopened = new MainViewModel(store) { MaxAdvances = "1" };
+        reopened.Setup.UnitId = Female;
+        totals = reopened.Consecutive;
+        totals.ExamCount = "1";
+        Assert.IsTrue(totals.Calculate());
+        Assert.AreEqual(1, totals.Results.Single(totals.Checks.IsChecked).Advances);
+        Assert.AreEqual(1, store.Load(Female)!.ConsecutiveChecks!.Checks.Count);
+        Assert.IsTrue(reopened.Calculate());
+        Assert.AreEqual(0, reopened.Results.Single(reopened.IsPredictionChecked).Advances);
+        reopened.TogglePredictionChecks();
+        Assert.AreEqual(1, store.Load(Female)!.ConsecutiveChecks!.Checks.Count);
+
+        reopened.ConsiderClassChanges = true;
+        Assert.IsTrue(totals.Calculate());
+        Assert.AreEqual(0, totals.Results.Count);
+        Assert.IsNull(store.Load(Female)!.ConsecutiveChecks);
+        Assert.AreEqual(3, store.Load(Male)!.ConsecutiveChecks!.Checks.Count);
+    }
+
+    [DataTestMethod]
+    [DataRow("21", "45")]
+    [DataRow("20", "46")]
+    [DataRow("21", "46")]
+    public void RestoresConsecutiveChecksOnlyForMatchingSeedClassAndLevels(string start, string end)
+    {
+        var store = new JsonStore();
+        var main = new MainViewModel(store);
+        main.Setup.UnitId = Female;
+        main.ConsiderClassChanges = true;
+        main.SetPredictionClassSelected("JID_兵士", true);
+        main.SetPredictionClassSelected("JID_天翼兵", true);
+        main.GrowthSeed = "075BCD15";
+        var totals = main.Consecutive;
+        Assert.IsTrue(totals.Calculate());
+        var marked = totals.Results.Single(row => row.Advances == 2 && row.ClassId == "JID_兵士");
+        (totals.StartLevel, totals.EndLevel) = ("99", "44");
+        totals.Checks.SetChecked(marked, true);
+        Assert.IsFalse(totals.Calculate());
+        var saved = store.Load(Female)!.ConsecutiveChecks!;
+        Assert.AreEqual((20, 45), (saved.StartLevel, saved.EndLevel));
+        main.AdoptGrowthSeed(totals.Results.First(row => row.Advances == 1).GrowthSeed);
+        Assert.IsFalse(totals.Checks.State);
+
+        var reopened = new MainViewModel(store);
+        reopened.Setup.UnitId = Female;
+        totals = reopened.Consecutive;
+        Assert.IsTrue(totals.Calculate());
+        var restored = totals.Results.Single(totals.Checks.IsChecked);
+        Assert.AreEqual(1, restored.Advances);
+        Assert.AreEqual(marked.ClassId, restored.ClassId);
+        Assert.AreEqual(marked.GrowthSeed, restored.GrowthSeed);
+
+        (totals.StartLevel, totals.EndLevel) = (start, end);
+        Assert.IsTrue(totals.Calculate());
+        Assert.IsFalse(totals.Checks.State);
+        Assert.IsNull(store.Load(Female)!.ConsecutiveChecks);
+    }
+
+    [TestMethod]
     public void RestoresPredictionOverridesPerUnitEvenWhenClassIsUnchecked()
     {
         const string charioteer = "JID_戦車兵";

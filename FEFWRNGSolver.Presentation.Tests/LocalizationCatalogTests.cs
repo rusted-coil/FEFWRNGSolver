@@ -116,6 +116,8 @@ public sealed class LocalizationCatalogTests
         var model = main.Consecutive;
         model.ExamCount = "2";
         Assert.IsTrue(model.Calculate(), model.ErrorMessage);
+        var marked = model.Results.Single(row => row.ClassId == "JID_剣士" && row.Advances == 1);
+        model.Checks.SetChecked(marked, true);
 
         model.SortBy(ConsecutiveLevelUpViewModel.AdvancesSortColumn);
         Assert.AreEqual(2, model.Results[0].Advances);
@@ -134,8 +136,13 @@ public sealed class LocalizationCatalogTests
             CollectionAssert.AreEqual(expected, displayed);
             var lines = model.CreateCsv().Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
             Assert.AreEqual(expected.Length + 1, lines.Length);
+            StringAssert.EndsWith(lines[0], catalog.Code == "jp" ? ",チェック" : ",Marked");
             for (int i = 0; i < expected.Length; i++)
+            {
                 StringAssert.StartsWith(lines[i + 1], expected[i] + ",");
+                string mark = catalog.Code == "jp" ? "◯" : "o";
+                StringAssert.EndsWith(lines[i + 1], model.Results[i] == marked ? "," + mark : ",");
+            }
         }
     }
 

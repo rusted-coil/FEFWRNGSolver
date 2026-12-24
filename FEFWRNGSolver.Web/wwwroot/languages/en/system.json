@@ -23,7 +23,6 @@
   "SYS_PREDICTION_CHECK": "Toggle marks for all prediction results",
   "SYS_PREDICTION_CHECK_HEADER": "Marked",
   "SYS_PREDICTION_CHECK_MARK": "o",
-  "SYS_PREDICTION_CHECK_TOOLTIP": "If any current results are marked, unmark them all. Otherwise, mark all current results.\nMarks are saved for each unit’s latest prediction. Marks are temporary when no unit is selected.\nRecalculating keeps marks only for rows with the same growth seed and class.",
   "SYS_CHECK_PREDICTION_ROW": "Mark row with {0} advances, {1}",
   "SYS_CONFIRM_CHECK_PREDICTIONS": "Mark all current results ({0:N0})?",
   "SYS_CONFIRM_UNCHECK_PREDICTIONS": "Unmark all current results ({0:N0})?",

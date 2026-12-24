@@ -12,6 +12,7 @@ public readonly record struct LevelUpStep(uint GrowthSeed, ImmutableArray<int> S
 public sealed record LevelUpTotalRow(int Advances, int MinimumExamPassRate, ImmutableArray<int> StatGains)
 {
     public string ClassId { get; init; } = "";
+    public uint GrowthSeed { get; init; }
     public uint NextGrowthSeed { get; init; }
 }
 
@@ -83,7 +84,8 @@ public static class LevelUpSimulation
             foreach (var (classId, rates, maxGain) in candidates)
             {
                 var gains = CalculateTotalGains(growthSeed, rates, levelUpCount, statCaps, targetStatCount, maxGain);
-                yield return new(maxAdvances - remaining, passRate, gains) { ClassId = classId, NextGrowthSeed = endSeed };
+                yield return new(maxAdvances - remaining, passRate, gains)
+                    { ClassId = classId, GrowthSeed = growthSeed, NextGrowthSeed = endSeed };
             }
             growthSeed = nextExamSeed;
             endSeed = levelUpCount == 0 ? nextExamSeed : RandomLevelUp.GetNextGrowthSeed(endSeed);

@@ -34,6 +34,7 @@
     <table>
         <thead>
             <tr>
+                <ResultCheckHeader Checks="Simulation.Checks" Changed="SettingsChanged" />
                 @SortHeader(ConsecutiveLevelUpViewModel.AdvancesSortColumn, Text["SYS_RNG_ADVANCES"])
                 @SortHeader(ConsecutiveLevelUpViewModel.ClassSortColumn, Text["SYS_JOB"])
                 <th scope="col" class="compact-column" @attributes="@(Tooltip.For(Text["SYS_EXAM_MIN_PASS_RATE_TOOLTIP"]))">
@@ -49,12 +50,15 @@
         <tbody @key="Simulation.Results">
             @if (Simulation.Results.Count == 0)
             {
-                <tr><td class="empty" colspan="13">@Text[Simulation.HasCalculated ? "SYS_PREDICTION_NO_MATCHES" : "SYS_PREDICTION_EMPTY"]</td></tr>
+                <tr><td class="empty" colspan="14">@Text[Simulation.HasCalculated ? "SYS_PREDICTION_NO_MATCHES" : "SYS_PREDICTION_EMPTY"]</td></tr>
             }
             else
             {
                 <Virtualize TItem="LevelUpTotalRow" ItemsProvider="GetRows" Context="row" ItemSize="40" SpacerElement="tr">
-                    <tr @key="(row.Advances, row.ClassId)">
+                    @{ var isChecked = Simulation.Checks.IsChecked(row); }
+                    <tr @key="(row.Advances, row.ClassId)" class="@(isChecked ? "checked-prediction" : null)">
+                        <ResultCheckCell Advances="row.Advances" ClassId="@row.ClassId" Checked="isChecked"
+                                         CheckedChanged="value => SetChecked(row, value)" />
                         <td>@row.Advances</td>
                         <td>@Text.Job(row.ClassId)</td>
                         <td>@Text.Format("SYS_EXAM_MIN_PASS_RATE", row.MinimumExamPassRate)</td>
@@ -78,6 +82,12 @@
     [Parameter, EditorRequired] public EventCallback SettingsChanged { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
     private ConsecutiveLevelUpViewModel Simulation => Model.Consecutive;
+
+    private Task SetChecked(LevelUpTotalRow row, bool value)
+    {
+        Simulation.Checks.SetChecked(row, value);
+        return SettingsChanged.InvokeAsync();
+    }
 
     private RenderFragment SortHeader(int column, string name) => @<th scope="col" class="sortable-column"
         aria-sort="@(Simulation.SortColumn == column ? (Simulation.SortDescending ? "descending" : "ascending") : null)">
